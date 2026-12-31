@@ -65,6 +65,7 @@ class CatKeyboardView @JvmOverloads constructor(
     private var colors: CatKeyboardColors = CatKeyboardThemes.LIGHT
     private var layoutMode: KeyboardLayoutMode = KeyboardLayoutMode.PINYIN_26
     private var isSymbolsMode: Boolean = false
+    private var forceAsciiSymbols: Boolean = false
     private var isShiftOn: Boolean = false
     private var isCompactLandscape: Boolean = false
     private var actionLabel: String = "Send"
@@ -131,6 +132,7 @@ class CatKeyboardView @JvmOverloads constructor(
         if (layoutMode != mode || isSymbolsMode) {
             layoutMode = mode
             isSymbolsMode = false
+            forceAsciiSymbols = false
             if (mode.isChinese) {
                 isShiftOn = false
             }
@@ -174,9 +176,11 @@ class CatKeyboardView @JvmOverloads constructor(
 
     fun isShift(): Boolean = isShiftOn
 
-    fun setSymbolsMode(symbols: Boolean) {
-        if (isSymbolsMode != symbols) {
+    fun setSymbolsMode(symbols: Boolean, forceAscii: Boolean = false) {
+        val nextForceAscii = if (symbols) forceAscii else false
+        if (isSymbolsMode != symbols || forceAsciiSymbols != nextForceAscii) {
             isSymbolsMode = symbols
+            forceAsciiSymbols = nextForceAscii
             rebuildAndRelayout()
         }
     }
@@ -327,7 +331,7 @@ class CatKeyboardView @JvmOverloads constructor(
     }
 
     private fun buildSymbolsRows(): List<List<KeySpec>> {
-        val cnMode = layoutMode.isChinese
+        val cnMode = layoutMode.isChinese && !forceAsciiSymbols
         val r1 = "1234567890".map { KeySpec(KeyCode.CHAR, it.toString()) }
         val r2 = if (cnMode) {
             listOf("@", "#", "￥", "%", "&", "*", "-", "+", "(", ")").map { KeySpec(KeyCode.CHAR, it) }
@@ -336,8 +340,8 @@ class CatKeyboardView @JvmOverloads constructor(
         }
         val r3 = buildList {
             if (cnMode) {
-                add(KeySpec(KeyCode.CHAR, "！", weight = 1.2f))
-                listOf("？", "：", "；", "“", "”", "、", "~").forEach { add(KeySpec(KeyCode.CHAR, it)) }
+                add(KeySpec(KeyCode.CHAR, "。", weight = 1.2f))
+                listOf("！", "？", "：", "；", "“", "”", "、").forEach { add(KeySpec(KeyCode.CHAR, it)) }
             } else {
                 add(KeySpec(KeyCode.CHAR, "!", weight = 1.2f))
                 listOf("?", ":", ";", "\"", "'", "/", "~").forEach { add(KeySpec(KeyCode.CHAR, it)) }
@@ -346,7 +350,7 @@ class CatKeyboardView @JvmOverloads constructor(
         }
         val r4 = listOf(
             KeySpec(KeyCode.MODE_SYMBOLS, copy.keyReturn, weight = 1.55f, isFunction = true),
-            KeySpec(KeyCode.CHAR, if (cnMode) "。" else ".", weight = 1.0f),
+            KeySpec(KeyCode.CHAR, ".", weight = 1.0f),
             KeySpec(KeyCode.SPACE, "", value = " ", weight = 3.85f),
             KeySpec(KeyCode.LANG_TOGGLE, "中/英", weight = 1.45f, isFunction = true),
             KeySpec(KeyCode.ACTION, actionLabel, weight = 2.15f, isAction = true)

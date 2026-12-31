@@ -575,8 +575,12 @@ class MainActivity : AppCompatActivity() {
     private fun refreshStatus() {
         val copy = AppStrings.current(this)
         val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-        val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
-        val defaultIme = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) ?: ""
+        val enabled = runCatching {
+            imm.enabledInputMethodList.any { it.packageName == packageName }
+        }.getOrDefault(false)
+        val defaultIme = runCatching {
+            Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        }.getOrNull() ?: ""
         val selected = defaultIme.contains(packageName)
 
         if (enabled) {

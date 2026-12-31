@@ -15,3 +15,4 @@ Thumbs.db
 # Keystores
 *.jks
 *.keystore
+keystore.properties

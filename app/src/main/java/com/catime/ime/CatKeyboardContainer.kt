@@ -610,6 +610,7 @@ class CatKeyboardContainer(
     fun applyLayoutMode(mode: KeyboardLayoutMode, persist: Boolean = true) {
         keyboardView.setLayoutMode(mode)
         if (persist) {
+            savedModeBeforeAutoEnglish = null
             CatSkinStore.setLayoutMode(context, mode)
         }
         syncKeyboardIconBadge()
@@ -997,23 +998,12 @@ class CatKeyboardContainer(
     }
 
     /**
-     * Dynamic pink capsule indicator: follows whichever drawer/keyboard tab is currently active!
+     * Clean minimalist toolbar styling: uniform line icons with no permanent background pill.
      */
     private fun updateToolbarFocusPill() {
-        val focusedBtn = when (activePanel) {
-            "settings" -> settingsTabBtn
-            "cats" -> catTabBtn
-            "emoji" -> emojiTabBtn
-            else -> kbTabBtn // null (typing) or "layouts" (layout switcher)
-        }
         for (icon in toolbarIcons) {
-            if (icon === focusedBtn) {
-                icon.pillColor = themeColors.toolbarActivePillBg
-                icon.iconColor = themeColors.toolbarActiveIcon
-            } else {
-                icon.pillColor = Color.TRANSPARENT
-                icon.iconColor = themeColors.toolbarIcon
-            }
+            icon.pillColor = Color.TRANSPARENT
+            icon.iconColor = themeColors.toolbarIcon
         }
     }
 
@@ -1058,6 +1048,35 @@ class CatKeyboardContainer(
 
     fun onHideCleanup() {
         keyboardView.cancelAllTouches()
+        if (activePanel != null) {
+            showPanel(null)
+        }
+    }
+
+    fun applyConfiguration(newConfig: Configuration) {
+        val isLandscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val headerDp = if (isLandscape) 46f else 56f
+        val bodyDp = if (isLandscape) 168f else 224f
+        val targetHeaderH = dp(headerDp)
+        val targetBodyH = dp(bodyDp)
+        var changed = false
+        if (headerFrame.layoutParams.height != targetHeaderH) {
+            headerFrame.layoutParams.height = targetHeaderH
+            changed = true
+        }
+        if (bodyStack.layoutParams.height != targetBodyH) {
+            bodyStack.layoutParams.height = targetBodyH
+            changed = true
+        }
+        catOverlay.setHeaderHeight(dpF(headerDp))
+        catOverlay.setCatScale(if (isLandscape) 0.84f else 1f)
+        keyboardView.setCompactLandscape(isLandscape)
+        refreshLocalization()
+        if (changed) {
+            headerFrame.requestLayout()
+            bodyStack.requestLayout()
+            requestLayout()
+        }
     }
 
     fun getCurrentThemeBackground(): Int = themeColors.background

@@ -97,4 +97,7 @@ git clone <repo-url>
 cd CatIME
 ./gradlew assembleDebug
 # Output: app/build/outputs/apk/debug/app-debug.apk
+# For a signed release APK, configure keystore.properties and run:
+# ./gradlew assembleRelease
+# Output: app/build/outputs/apk/release/app-release.apk
 ```

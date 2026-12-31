@@ -2,6 +2,7 @@ package com.catime.ime
 
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.text.InputType
 import android.view.KeyEvent
@@ -109,11 +110,19 @@ class CatInputMethodService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        lastT9PunctTapMs = 0L
+        lastEnglishSpaceMs = 0L
         resetComposing()
         container?.refreshLocalization()
         applyEditorInfo(info)
         container?.setCatSkin(CatSkinStore.getSkin(this))
         container?.let { syncSystemNavBar(it.isDarkTheme(), it.getCurrentThemeBackground()) }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        container?.applyConfiguration(newConfig)
+        refreshActionLabelForCurrentCopy()
     }
 
     override fun onUpdateSelection(
@@ -135,7 +144,7 @@ class CatInputMethodService : InputMethodService() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK && container?.handleBackPressed() == true) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && isInputViewShown && container?.handleBackPressed() == true) {
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -173,8 +182,11 @@ class CatInputMethodService : InputMethodService() {
 
         root.setFieldContext(isPassword = isPasswordField, preferAsciiEnglish = preferAsciiEnglish)
 
-        if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE) {
-            root.keyboardView.setSymbolsMode(true)
+        val isNumericOrDateTime = (cls == InputType.TYPE_CLASS_NUMBER ||
+            cls == InputType.TYPE_CLASS_PHONE ||
+            cls == InputType.TYPE_CLASS_DATETIME)
+        if (isNumericOrDateTime) {
+            root.keyboardView.setSymbolsMode(true, forceAscii = true)
         } else {
             root.keyboardView.setSymbolsMode(false)
         }
@@ -245,10 +257,12 @@ class CatInputMethodService : InputMethodService() {
             KeyCode.T9_PUNCT -> {
                 commitComposingIfNeeded()
                 val now = System.currentTimeMillis()
-                if (now - lastT9PunctTapMs < 650L) {
+                val prevPunct = t9PunctCycle[t9PunctIndex]
+                val before = ic.getTextBeforeCursor(prevPunct.length, 0)?.toString()
+                if (now - lastT9PunctTapMs < 650L && before == prevPunct) {
                     // Multi-tap cycling on T9 '1' key: ， -> 。 -> ？ -> ！ -> @ -> .
                     t9PunctIndex = (t9PunctIndex + 1) % t9PunctCycle.size
-                    ic.deleteSurroundingText(1, 0)
+                    ic.deleteSurroundingText(prevPunct.length, 0)
                     ic.commitText(t9PunctCycle[t9PunctIndex], 1)
                 } else {
                     t9PunctIndex = 0
