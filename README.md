@@ -70,6 +70,24 @@
 
 ---
 
+## 🧠 How It's Built (Concise Dev Breakdown)
+
+- **3-Layer Offline Stack (Pure Kotlin, Zero NDK, Zero Internet)**:
+  1. **IME & Canvas Keyboard (`CatInputMethodService` + `CatKeyboardView`)**: Single-Canvas key rendering firing on `ACTION_DOWN` (zero key-preview popups to avoid blocking paws), supporting English 26-Key, uppercase Pinyin 26-Key, and T9 Pinyin 9-Grid.
+  2. **Offline Pinyin + T9 + Emoji Engine (`OfflinePinyinEngine`)**: Pre-indexed 3,757 chars + phrases + emojis built via Python, supporting both full Pinyin and T9 digit-to-syllable filtering.
+  3. **Procedural Cat Overlay (`CatOverlayView` + `CatVectorDrawer`)**: Non-intercepting transparent Canvas layer driving 4 vector cat breeds at 60/120fps.
+- **4 Tricks That Make the Cat Feel Alive**:
+  - **Dual-Paw Scheduler & Whip Curve**: Dispatches the idle paw on rapid taps for simultaneous dual-strikes; straight 38ms snap strike + 120ms quadratic Bezier whip retraction.
+  - **Eye Tracking & Expression FSM**: Pupils lerp toward every struck key; 1.4s rolling tap rate triggers sweat drops; Backspace triggers slanted angry eyes; password fields trigger blindfold privacy mode.
+  - **Zero-GC Particles & 0% Idle CPU**: 40-slot object pool for paw prints; `Choreographer` and blink timers auto-stop on `onWindowVisibilityChanged(GONE)`.
+  - **Zero-Lag Audio (`CatSoundEngine`)**: `SoundPool` + `AudioDeviceCallback` cached Bluetooth detection (zero Binder IPC on key press, auto-mutes on BT headphones to avoid 200ms latency).
+- **3 Real Android IME Pitfalls Fixed**:
+  - Overrode `onMeasure()` + `onEvaluateFullscreenMode() = false` so the transparent overlay never stretches the IME window fullscreen.
+  - Implemented UTF-16 grapheme/ZWJ deletion (`deleteOneGraphemeBeforeCursor`) so Backspace never breaks multi-codepoint emojis (`🤷‍♂️`, `8️⃣`).
+  - Overrode `onUpdateSelection()` to prevent ghost composing pinyin when tapping elsewhere or clearing host chat boxes.
+
+---
+
 ## 🛠 Build from Source
 
 Requirements: JDK 17 + Android SDK 34 (`compileSdk = 34`, `minSdk = 24`).
