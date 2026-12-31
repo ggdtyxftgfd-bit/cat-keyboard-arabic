@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#E8EBF0"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- Ears -->
+    <path
+        android:fillColor="#141518"
+        android:pathData="M28,48 L33,22 L48,38 Z" />
+    <path
+        android:fillColor="#141518"
+        android:pathData="M80,48 L75,22 L60,38 Z" />
+    <!-- Head & Body -->
+    <path
+        android:fillColor="#141518"
+        android:pathData="M24,54 a30,24 0 1,0 60,0 a30,24 0 1,0 -60,0 Z" />
+    <path
+        android:fillColor="#141518"
+        android:pathData="M31,66 h46 a12,12 0 0,1 12,12 v6 a12,12 0 0,1 -12,12 h-46 a12,12 0 0,1 -12,-12 v-6 a12,12 0 0,1 12,-12 Z" />
+    <!-- Eyes -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M36,52 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M58,52 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0 Z" />
+    <!-- Pupils -->
+    <path
+        android:fillColor="#141518"
+        android:pathData="M41,52 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 Z" />
+    <path
+        android:fillColor="#141518"
+        android:pathData="M60,52 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 Z" />
+</vector>
