@@ -4,4 +4,5 @@
     <string name="ime_name">Cat Keyboard</string>
     <string name="subtype_en_us">English (Cat Keyboard)</string>
     <string name="subtype_zh_cn">Chinese Pinyin (Cat Keyboard)</string>
+    <string name="subtype_ar">Arabic (Cat Keyboard)</string>
 </resources>

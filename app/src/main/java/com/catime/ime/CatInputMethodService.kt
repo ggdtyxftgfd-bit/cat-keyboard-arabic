@@ -10,6 +10,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.InputMethodSubtype
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -21,7 +22,7 @@ import com.catime.pinyin.OfflinePinyinEngine
 
 /**
  * Android System InputMethodService for CatIME.
- * Supports Pinyin 9-Grid (T9 + left syllable filter), Pinyin 26-Key (uppercase display), and English 26-Key.
+ * Supports Pinyin 9-Grid (T9 + left syllable filter), Pinyin 26-Key (uppercase display), English 26-Key, and Arabic.
  */
 class CatInputMethodService : InputMethodService() {
 
@@ -123,6 +124,22 @@ class CatInputMethodService : InputMethodService() {
         super.onConfigurationChanged(newConfig)
         container?.applyConfiguration(newConfig)
         refreshActionLabelForCurrentCopy()
+    }
+
+    override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
+        super.onCurrentInputMethodSubtypeChanged(newSubtype)
+        if (isPasswordField || newSubtype == null) return
+        @Suppress("DEPRECATION")
+        val localeTag = newSubtype.languageTag.ifBlank { newSubtype.locale }.lowercase()
+        val targetMode = when {
+            localeTag.startsWith("ar") -> KeyboardLayoutMode.ARABIC
+            localeTag.startsWith("zh") -> CatSkinStore.getPreferredChineseLayout(this)
+            localeTag.startsWith("en") -> KeyboardLayoutMode.ENGLISH_26
+            else -> null
+        } ?: return
+        commitComposingIfNeeded()
+        resetComposing()
+        container?.applyLayoutMode(targetMode, persist = true)
     }
 
     override fun onUpdateSelection(
@@ -329,13 +346,22 @@ class CatInputMethodService : InputMethodService() {
                 kb.setSymbolsMode(!kb.isSymbols())
             }
 
+            KeyCode.NUMERAL_TOGGLE -> {
+                kb.toggleArabicIndicDigits()
+            }
+
+            KeyCode.ARABIC_TASHKEEL_TOGGLE -> {
+                kb.toggleArabicTashkeelPage()
+            }
+
             KeyCode.LANG_TOGGLE -> {
                 if (!isPasswordField) {
                     commitComposingIfNeeded()
-                    val nextMode = if (mode.isChinese) {
-                        KeyboardLayoutMode.ENGLISH_26
-                    } else {
-                        CatSkinStore.getPreferredChineseLayout(this)
+                    resetComposing()
+                    val nextMode = when {
+                        mode.isChinese -> KeyboardLayoutMode.ENGLISH_26
+                        mode == KeyboardLayoutMode.ENGLISH_26 -> KeyboardLayoutMode.ARABIC
+                        else -> CatSkinStore.getPreferredChineseLayout(this)
                     }
                     root.applyLayoutMode(nextMode, persist = true)
                 }
@@ -373,7 +399,8 @@ class CatInputMethodService : InputMethodService() {
         val root = container ?: return
         val mode = root.keyboardView.getLayoutMode()
 
-        if (raw.isEmpty()) {
+        // Strictly bypass Pinyin engine & keep candidate bar empty for Arabic and English
+        if (!mode.isChinese || raw.isEmpty()) {
             clearComposingInternal(finishInHost = true)
             return
         }
@@ -421,6 +448,7 @@ class CatInputMethodService : InputMethodService() {
                 composingBuffer.toString()
             }
             currentInputConnection?.commitText(textToCommit, 1)
+            currentInputConnection?.finishComposingText()
             clearComposingInternal(finishInHost = false)
         }
     }

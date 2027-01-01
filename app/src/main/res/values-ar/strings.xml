@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">لوحة مفاتيح القطة</string>
+    <string name="ime_name">لوحة مفاتيح القطة</string>
+    <string name="subtype_en_us">الإنجليزية (لوحة مفاتيح القطة)</string>
+    <string name="subtype_zh_cn">الصينية بينيين (لوحة مفاتيح القطة)</string>
+    <string name="subtype_ar">العربية (لوحة مفاتيح القطة)</string>
+</resources>

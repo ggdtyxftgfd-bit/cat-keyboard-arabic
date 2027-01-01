@@ -12,4 +12,9 @@
         android:imeSubtypeLocale="zh_CN"
         android:imeSubtypeMode="keyboard"
         android:label="@string/subtype_zh_cn" />
+    <subtype
+        android:icon="@drawable/ic_launcher_cat"
+        android:imeSubtypeLocale="ar"
+        android:imeSubtypeMode="keyboard"
+        android:label="@string/subtype_ar" />
 </input-method>

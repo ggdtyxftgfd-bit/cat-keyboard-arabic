@@ -24,6 +24,8 @@ enum class KeyCode {
     SHIFT,
     BACKSPACE,
     MODE_SYMBOLS,
+    NUMERAL_TOGGLE,
+    ARABIC_TASHKEEL_TOGGLE,
     COMMA,
     SPACE,
     LANG_TOGGLE,
@@ -38,14 +40,16 @@ data class KeySpec(
     val weight: Float = 1f,
     val isFunction: Boolean = false,
     val isAction: Boolean = false,
-    val isHighlighted: Boolean = false
+    val isHighlighted: Boolean = false,
+    val popupVariants: List<String> = emptyList()
 )
 
 /**
- * High-speed custom Canvas keyboard view supporting 3 core layouts + Symbols:
+ * High-speed custom Canvas keyboard view supporting 4 core layouts + Symbols:
  * 1. PINYIN_9   (Chinese 9-Grid T9: uppercase ABC..WXYZ, left dynamic syllable/punct column)
  * 2. PINYIN_26  (Chinese 26-Key QWERTY: uppercase Q..M display, lowercase pinyin input)
  * 3. ENGLISH_26 (English 26-Key QWERTY: lowercase q..m default, Shift toggles Q..M)
+ * 4. ARABIC     (Gboard-style 11/11/10+Backspace Arabic layout with Row 1 digit hints, long-press variants, and Tashkeel layer in Symbols)
  */
 class CatKeyboardView @JvmOverloads constructor(
     context: Context,
@@ -66,6 +70,8 @@ class CatKeyboardView @JvmOverloads constructor(
     private var layoutMode: KeyboardLayoutMode = KeyboardLayoutMode.PINYIN_26
     private var isSymbolsMode: Boolean = false
     private var forceAsciiSymbols: Boolean = false
+    private var useArabicIndicDigits: Boolean = false
+    private var isArabicTashkeelPage: Boolean = false
     private var isShiftOn: Boolean = false
     private var isCompactLandscape: Boolean = false
     private var actionLabel: String = "Send"
@@ -80,7 +86,7 @@ class CatKeyboardView @JvmOverloads constructor(
     private var rows: List<List<KeyBox>> = emptyList()
     private val activePointers = HashMap<Int, KeyBox>()
 
-    // Repeat backspace handler
+    // Repeat backspace & long-press variant popup handler
     private val handler = Handler(Looper.getMainLooper())
     private var repeatingBackspaceBox: KeyBox? = null
     private val backspaceRepeater = object : Runnable {
@@ -90,6 +96,16 @@ class CatKeyboardView @JvmOverloads constructor(
             handler.postDelayed(this, 62L)
         }
     }
+
+    private var pendingLongPressPointerId: Int = -1
+    private var pendingLongPressBox: KeyBox? = null
+    private var activePopupBox: KeyBox? = null
+    private var activePopupPointerId: Int = -1
+    private var popupVariants: List<String> = emptyList()
+    private var popupItemRects: List<RectF> = emptyList()
+    private val popupBgRect = RectF()
+    private var popupSelectedIndex: Int = 0
+    private val longPressRunnable = Runnable { openLongPressPopup() }
 
     private val keyBgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val keyShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -120,6 +136,8 @@ class CatKeyboardView @JvmOverloads constructor(
     private val backspacePath = Path()
 
     init {
+        // Keep keyboard canvas coordinates strictly LTR even when app/OS is in RTL Arabic mode
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
         rebuildModel()
     }
 
@@ -129,11 +147,13 @@ class CatKeyboardView @JvmOverloads constructor(
     }
 
     fun setLayoutMode(mode: KeyboardLayoutMode) {
-        if (layoutMode != mode || isSymbolsMode) {
+        if (layoutMode != mode || isSymbolsMode || isArabicTashkeelPage) {
+            clearLongPressState()
             layoutMode = mode
             isSymbolsMode = false
             forceAsciiSymbols = false
-            if (mode.isChinese) {
+            isArabicTashkeelPage = false
+            if (mode.isChinese || mode.isArabic) {
                 isShiftOn = false
             }
             t9Syllables = emptyList()
@@ -146,6 +166,24 @@ class CatKeyboardView @JvmOverloads constructor(
     fun getLayoutMode(): KeyboardLayoutMode = layoutMode
 
     fun isChinese(): Boolean = layoutMode.isChinese
+
+    fun isArabic(): Boolean = layoutMode.isArabic
+
+    fun toggleArabicIndicDigits() {
+        clearLongPressState()
+        useArabicIndicDigits = !useArabicIndicDigits
+        if (layoutMode.isArabic) {
+            rebuildAndRelayout()
+        }
+    }
+
+    fun toggleArabicTashkeelPage() {
+        if (isSymbolsMode && layoutMode.isArabic && !forceAsciiSymbols) {
+            clearLongPressState()
+            isArabicTashkeelPage = !isArabicTashkeelPage
+            rebuildAndRelayout()
+        }
+    }
 
     fun setT9State(composing: Boolean, syllables: List<String>, pinned: String?) {
         if (isComposingActive != composing || t9Syllables != syllables || pinnedT9Syllable != pinned) {
@@ -169,6 +207,7 @@ class CatKeyboardView @JvmOverloads constructor(
 
     fun setShift(on: Boolean) {
         if (isShiftOn != on) {
+            clearLongPressState()
             isShiftOn = on
             rebuildAndRelayout()
         }
@@ -178,9 +217,12 @@ class CatKeyboardView @JvmOverloads constructor(
 
     fun setSymbolsMode(symbols: Boolean, forceAscii: Boolean = false) {
         val nextForceAscii = if (symbols) forceAscii else false
-        if (isSymbolsMode != symbols || forceAsciiSymbols != nextForceAscii) {
+        val nextTashkeel = if (symbols && !nextForceAscii) isArabicTashkeelPage else false
+        if (isSymbolsMode != symbols || forceAsciiSymbols != nextForceAscii || isArabicTashkeelPage != nextTashkeel) {
+            clearLongPressState()
             isSymbolsMode = symbols
             forceAsciiSymbols = nextForceAscii
+            isArabicTashkeelPage = nextTashkeel
             rebuildAndRelayout()
         }
     }
@@ -211,7 +253,19 @@ class CatKeyboardView @JvmOverloads constructor(
     fun cancelAllTouches() {
         activePointers.clear()
         stopBackspaceRepeat()
+        clearLongPressState()
         invalidate()
+    }
+
+    private fun clearLongPressState() {
+        handler.removeCallbacks(longPressRunnable)
+        pendingLongPressPointerId = -1
+        pendingLongPressBox = null
+        activePopupBox = null
+        activePopupPointerId = -1
+        popupVariants = emptyList()
+        popupItemRects = emptyList()
+        popupSelectedIndex = 0
     }
 
     private fun rebuildAndRelayout() {
@@ -225,6 +279,7 @@ class CatKeyboardView @JvmOverloads constructor(
             isSymbolsMode -> buildSymbolsRows()
             layoutMode == KeyboardLayoutMode.PINYIN_9 -> buildPinyin9Rows()
             layoutMode == KeyboardLayoutMode.PINYIN_26 -> buildQwertyRows(chineseUppercase = true)
+            layoutMode == KeyboardLayoutMode.ARABIC -> buildArabicRows()
             else -> buildQwertyRows(chineseUppercase = false)
         }
         rows = modelRows.map { r -> r.map { KeyBox(it) } }
@@ -263,11 +318,94 @@ class CatKeyboardView @JvmOverloads constructor(
             KeySpec(KeyCode.MODE_SYMBOLS, "123", weight = 1.55f, isFunction = true),
             KeySpec(KeyCode.COMMA, if (chineseUppercase) "，" else ",", weight = 1.0f),
             KeySpec(KeyCode.SPACE, if (!chineseUppercase && copy.lang == UiLanguage.EN) copy.keySpace else "", value = " ", weight = 3.85f),
-            KeySpec(KeyCode.LANG_TOGGLE, "中/英", weight = 1.45f, isFunction = true),
+            KeySpec(KeyCode.LANG_TOGGLE, "EN/AR", weight = 1.45f, isFunction = true),
             KeySpec(KeyCode.ACTION, actionLabel, weight = 2.15f, isAction = true)
         )
         return listOf(r1, r2, r3, r4)
     }
+
+    /**
+     * Gboard-style mobile Arabic layout (exact 11 / 11 / 10+Backspace grid in strict LTR array order 0..10):
+     * - Row 1 (0..10): Dad, Sad, Theh, Qaf, Feh, Ghain, Ain, Heh, Khah, Hah, Jeem (digits 1..0 on 0..9, none on 10)
+     * - Row 2 (0..10): Sheen, Seen, Yeh, Beh, Lam, Alef, Teh, Noon, Meem, Kaf, Tah
+     * - Row 3 (0..10): Thal, Hamza, Waw-Hamza, Reh, Alef-Maksura, Teh-Marbuta, Waw, Zain, Zah, Dal, Backspace (1.0f)
+     * - Extra letters, ligatures, and Tashkeel live in long-press popups and the Symbols -> تشكيل page.
+     */
+    private fun buildArabicRows(): List<List<KeySpec>> {
+        val digitChars = if (useArabicIndicDigits && !forceAsciiSymbols) "\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669\u0660" else "1234567890"
+        fun d(idx: Int): String = digitChars[idx].toString()
+
+        // Row 1 (11 equal keys, weight = 1.0f each, LTR index 0 = far left .. 10 = far right)
+        val r1 = listOf(
+            KeySpec(KeyCode.CHAR, "\u0636", weight = 1.0f, subLabel = d(0), popupVariants = listOf(d(0))),            // 0: Dad (1)
+            KeySpec(KeyCode.CHAR, "\u0635", weight = 1.0f, subLabel = d(1), popupVariants = listOf(d(1))),            // 1: Sad (2)
+            KeySpec(KeyCode.CHAR, "\u062B", weight = 1.0f, subLabel = d(2), popupVariants = listOf(d(2))),            // 2: Theh (3)
+            KeySpec(KeyCode.CHAR, "\u0642", weight = 1.0f, subLabel = d(3), popupVariants = listOf(d(3))),            // 3: Qaf (4)
+            KeySpec(KeyCode.CHAR, "\u0641", weight = 1.0f, subLabel = d(4), popupVariants = listOf(d(4))),            // 4: Feh (5)
+            KeySpec(KeyCode.CHAR, "\u063A", weight = 1.0f, subLabel = d(5), popupVariants = listOf(d(5))),            // 5: Ghain (6)
+            KeySpec(KeyCode.CHAR, "\u0639", weight = 1.0f, subLabel = d(6), popupVariants = listOf(d(6))),            // 6: Ain (7)
+            KeySpec(KeyCode.CHAR, "\u0647", weight = 1.0f, subLabel = d(7), popupVariants = listOf(d(7), "\u0629")),  // 7: Heh (8 / Teh Marbuta)
+            KeySpec(KeyCode.CHAR, "\u062E", weight = 1.0f, subLabel = d(8), popupVariants = listOf(d(8))),            // 8: Khah (9)
+            KeySpec(KeyCode.CHAR, "\u062D", weight = 1.0f, subLabel = d(9), popupVariants = listOf(d(9))),            // 9: Hah (0)
+            KeySpec(KeyCode.CHAR, "\u062C", weight = 1.0f)                                                            // 10: Jeem (no digit)
+        )
+        // Row 2 (11 equal keys, weight = 1.0f each, directly under Row 1)
+        val r2 = listOf(
+            KeySpec(KeyCode.CHAR, "\u0634", weight = 1.0f),                                                                                    // 0: Sheen
+            KeySpec(KeyCode.CHAR, "\u0633", weight = 1.0f),                                                                                    // 1: Seen
+            KeySpec(KeyCode.CHAR, "\u064A", weight = 1.0f, popupVariants = listOf("\u0649", "\u0626")),                                        // 2: Yeh
+            KeySpec(KeyCode.CHAR, "\u0628", weight = 1.0f),                                                                                    // 3: Beh
+            KeySpec(KeyCode.CHAR, "\u0644", weight = 1.0f, popupVariants = listOf("\u0644\u0627", "\u0644\u0623", "\u0644\u0625", "\u0644\u0622")), // 4: Lam
+            KeySpec(KeyCode.CHAR, "\u0627", weight = 1.0f, popupVariants = listOf("\u0623", "\u0625", "\u0622", "\u0671")),                    // 5: Alef
+            KeySpec(KeyCode.CHAR, "\u062A", weight = 1.0f),                                                                                    // 6: Teh
+            KeySpec(KeyCode.CHAR, "\u0646", weight = 1.0f),                                                                                    // 7: Noon
+            KeySpec(KeyCode.CHAR, "\u0645", weight = 1.0f),                                                                                    // 8: Meem
+            KeySpec(KeyCode.CHAR, "\u0643", weight = 1.0f),                                                                                    // 9: Kaf
+            KeySpec(KeyCode.CHAR, "\u0637", weight = 1.0f)                                                                                     // 10: Tah
+        )
+        // Row 3 (10 letters + Backspace, weight = 1.0f each for exact vertical column alignment under Rows 1 & 2)
+        val r3 = listOf(
+            KeySpec(KeyCode.CHAR, "\u0630", weight = 1.0f),                                                                                    // 0: Thal
+            KeySpec(KeyCode.CHAR, "\u0621", weight = 1.0f, popupVariants = listOf("\u0626", "\u0624", "\u0623", "\u0625", "\u0622")),          // 1: Hamza
+            KeySpec(KeyCode.CHAR, "\u0624", weight = 1.0f),                                                                                    // 2: Waw with Hamza
+            KeySpec(KeyCode.CHAR, "\u0631", weight = 1.0f),                                                                                    // 3: Reh
+            KeySpec(KeyCode.CHAR, "\u0649", weight = 1.0f, popupVariants = listOf("\u0626", "\u064A")),                                        // 4: Alef Maksura
+            KeySpec(KeyCode.CHAR, "\u0629", weight = 1.0f),                                                                                    // 5: Teh Marbuta
+            KeySpec(KeyCode.CHAR, "\u0648", weight = 1.0f, popupVariants = listOf("\u0624")),                                                  // 6: Waw
+            KeySpec(KeyCode.CHAR, "\u0632", weight = 1.0f),                                                                                    // 7: Zain
+            KeySpec(KeyCode.CHAR, "\u0638", weight = 1.0f),                                                                                    // 8: Zah
+            KeySpec(KeyCode.CHAR, "\u062F", weight = 1.0f, popupVariants = listOf("\u0630")),                                                  // 9: Dal
+            KeySpec(KeyCode.BACKSPACE, "⌫", weight = 1.0f, isFunction = true)                                                                  // 10: Backspace
+        )
+        val r4 = buildArabicBottomRow(inSymbols = false)
+        return listOf(r1, r2, r3, r4)
+    }
+
+    private fun buildArabicBottomRow(inSymbols: Boolean): List<KeySpec> = listOf(
+        KeySpec(
+            code = KeyCode.MODE_SYMBOLS,
+            label = if (inSymbols) "\u0623\u0628\u062C" else if (useArabicIndicDigits && !forceAsciiSymbols) "\u0661\u0662\u0663" else "123",
+            weight = 1.35f,
+            isFunction = true
+        ),
+        KeySpec(
+            KeyCode.COMMA,
+            label = "\u060C",
+            value = "\u060C",
+            weight = 0.90f,
+            popupVariants = listOf("\u061B", "\u061F", "!", ":", "(", ")", ".")
+        ),
+        KeySpec(KeyCode.SPACE, "\u0627\u0644\u0639\u0631\u0628\u064A\u0629", value = " ", weight = 3.40f),
+        KeySpec(
+            KeyCode.CHAR,
+            label = ".",
+            value = ".",
+            weight = 0.90f,
+            popupVariants = listOf("\u060C", "\u061B", "\u061F", "!", ":", "(", ")")
+        ),
+        KeySpec(KeyCode.LANG_TOGGLE, "AR", weight = 1.35f, isFunction = true),
+        KeySpec(KeyCode.ACTION, actionLabel, weight = 2.10f, isAction = true)
+    )
 
     private fun buildPinyin9Rows(): List<List<KeySpec>> {
         // Left column: shows dynamic uppercase T9 syllables (BA / CA / A) while composing, or common punctuation at rest!
@@ -324,13 +462,92 @@ class CatKeyboardView @JvmOverloads constructor(
             KeySpec(KeyCode.MODE_SYMBOLS, copy.keySymbols, weight = 0.95f, isFunction = true),
             KeySpec(KeyCode.COMMA, "，", weight = 0.95f),
             KeySpec(KeyCode.SPACE, copy.keySpace, value = " ", weight = 2.50f),
-            KeySpec(KeyCode.LANG_TOGGLE, "中/英", weight = 1.15f, isFunction = true),
+            KeySpec(KeyCode.LANG_TOGGLE, "中/EN", weight = 1.15f, isFunction = true),
             KeySpec(KeyCode.ACTION, actionLabel, weight = 1.35f, isAction = true)
         )
         return listOf(r1, r2, r3, r4)
     }
 
     private fun buildSymbolsRows(): List<List<KeySpec>> {
+        if (layoutMode.isArabic && !forceAsciiSymbols) {
+            if (isArabicTashkeelPage) {
+                // Arabic Tashkeel & Extra Forms page inside Symbols
+                val r1 = listOf(
+                    KeySpec(KeyCode.CHAR, "أ"),
+                    KeySpec(KeyCode.CHAR, "إ"),
+                    KeySpec(KeyCode.CHAR, "آ"),
+                    KeySpec(KeyCode.CHAR, "ٱ"),
+                    KeySpec(KeyCode.CHAR, "ء"),
+                    KeySpec(KeyCode.CHAR, "ئ"),
+                    KeySpec(KeyCode.CHAR, "ؤ"),
+                    KeySpec(KeyCode.CHAR, "ة"),
+                    KeySpec(KeyCode.CHAR, "ى"),
+                    KeySpec(KeyCode.CHAR, label = "\u0644\u0627", value = "\u0644\u0627"),
+                    KeySpec(KeyCode.CHAR, label = "\u0644\u0623", value = "\u0644\u0623")
+                )
+                val r2 = listOf(
+                    KeySpec(KeyCode.CHAR, label = "\u25CC\u064E", value = "\u064E"), // Fatha
+                    KeySpec(KeyCode.CHAR, label = "\u25CC\u064B", value = "\u064B"), // Fathatan
+                    KeySpec(KeyCode.CHAR, label = "\u25CC\u064F", value = "\u064F"), // Damma
+                    KeySpec(KeyCode.CHAR, label = "\u25CC\u064C", value = "\u064C"), // Dammatan
+                    KeySpec(KeyCode.CHAR, label = "\u25CC\u0650", value = "\u0650"), // Kasra
+                    KeySpec(KeyCode.CHAR, label = "\u25CC\u064D", value = "\u064D"), // Kasratan
+                    KeySpec(KeyCode.CHAR, label = "\u25CC\u0651", value = "\u0651"), // Shadda
+                    KeySpec(KeyCode.CHAR, label = "\u25CC\u0652", value = "\u0652"), // Sukun
+                    KeySpec(KeyCode.CHAR, label = "\u0640", value = "\u0640"),       // Tatweel
+                    KeySpec(KeyCode.CHAR, label = "\u0644\u0625", value = "\u0644\u0625"),
+                    KeySpec(KeyCode.CHAR, label = "\u0644\u0622", value = "\u0644\u0622")
+                )
+                val r3 = listOf(
+                    KeySpec(
+                        code = KeyCode.ARABIC_TASHKEEL_TOGGLE,
+                        label = if (useArabicIndicDigits) "١٢٣" else "123",
+                        weight = 1.45f,
+                        isFunction = true,
+                        isHighlighted = true
+                    ),
+                    KeySpec(KeyCode.CHAR, "؟"),
+                    KeySpec(KeyCode.CHAR, "؛"),
+                    KeySpec(KeyCode.CHAR, "،"),
+                    KeySpec(KeyCode.CHAR, "«"),
+                    KeySpec(KeyCode.CHAR, "»"),
+                    KeySpec(KeyCode.CHAR, "٪"),
+                    KeySpec(KeyCode.CHAR, "("),
+                    KeySpec(KeyCode.CHAR, ")"),
+                    KeySpec(KeyCode.BACKSPACE, "⌫", weight = 1.45f, isFunction = true)
+                )
+                val r4 = buildArabicBottomRow(inSymbols = true)
+                return listOf(r1, r2, r3, r4)
+            }
+
+            // Default Arabic Symbols page: Western 0-9 by default, with 123 <-> ١٢٣ toggle & تشكيل layer toggle
+            val digits = if (useArabicIndicDigits) "١٢٣٤٥٦٧٨٩٠" else "1234567890"
+            val r1 = digits.map { KeySpec(KeyCode.CHAR, it.toString()) }
+            val r2 = listOf("@", "#", "٪", "$", "&", "*", "-", "+", "(", ")").map { KeySpec(KeyCode.CHAR, it) }
+            val r3 = buildList {
+                add(
+                    KeySpec(
+                        code = KeyCode.ARABIC_TASHKEEL_TOGGLE,
+                        label = "تشكيل",
+                        weight = 1.45f,
+                        isFunction = true
+                    )
+                )
+                add(
+                    KeySpec(
+                        code = KeyCode.NUMERAL_TOGGLE,
+                        label = if (useArabicIndicDigits) "123" else "١٢٣",
+                        weight = 1.20f,
+                        isFunction = true
+                    )
+                )
+                listOf("؟", "؛", "،", "«", "»", ":", "\"", "!").forEach { add(KeySpec(KeyCode.CHAR, it)) }
+                add(KeySpec(KeyCode.BACKSPACE, "⌫", weight = 1.35f, isFunction = true))
+            }
+            val r4 = buildArabicBottomRow(inSymbols = true)
+            return listOf(r1, r2, r3, r4)
+        }
+
         val cnMode = layoutMode.isChinese && !forceAsciiSymbols
         val r1 = "1234567890".map { KeySpec(KeyCode.CHAR, it.toString()) }
         val r2 = if (cnMode) {
@@ -348,11 +565,12 @@ class CatKeyboardView @JvmOverloads constructor(
             }
             add(KeySpec(KeyCode.BACKSPACE, "⌫", weight = 1.5f, isFunction = true))
         }
+        val returnLabel = if (layoutMode.isArabic) "أبج" else copy.keyReturn
         val r4 = listOf(
-            KeySpec(KeyCode.MODE_SYMBOLS, copy.keyReturn, weight = 1.55f, isFunction = true),
+            KeySpec(KeyCode.MODE_SYMBOLS, returnLabel, weight = 1.55f, isFunction = true),
             KeySpec(KeyCode.CHAR, ".", weight = 1.0f),
-            KeySpec(KeyCode.SPACE, "", value = " ", weight = 3.85f),
-            KeySpec(KeyCode.LANG_TOGGLE, "中/英", weight = 1.45f, isFunction = true),
+            KeySpec(KeyCode.SPACE, if (layoutMode.isArabic) "العربية" else "", value = " ", weight = 3.85f),
+            KeySpec(KeyCode.LANG_TOGGLE, "EN/AR", weight = 1.45f, isFunction = true),
             KeySpec(KeyCode.ACTION, actionLabel, weight = 2.15f, isAction = true)
         )
         return listOf(r1, r2, r3, r4)
@@ -373,10 +591,23 @@ class CatKeyboardView @JvmOverloads constructor(
     private fun layoutKeys(w: Int, h: Int) {
         if (w <= 0 || h <= 0 || rows.isEmpty()) return
         val isNineGrid = (!isSymbolsMode && layoutMode == KeyboardLayoutMode.PINYIN_9)
-        val padX = dp(if (isNineGrid) 7f else 6f)
+        val isArabicGrid = (layoutMode == KeyboardLayoutMode.ARABIC && !(isSymbolsMode && forceAsciiSymbols))
+        val padX = dp(
+            when {
+                isNineGrid -> 7f
+                isArabicGrid -> 4.0f
+                else -> 6f
+            }
+        )
         val padTop = dp(5f)
         val padBottom = dp(7f)
-        val hGap = dp(if (isNineGrid) 6.5f else 5.8f)
+        val hGap = dp(
+            when {
+                isNineGrid -> 6.5f
+                isArabicGrid -> 3.8f
+                else -> 5.8f
+            }
+        )
         val vGap = dp(if (isNineGrid) 7.5f else 9.0f)
 
         val rowCount = rows.size
@@ -387,8 +618,8 @@ class CatKeyboardView @JvmOverloads constructor(
             val bottom = top + rowHeight
             val totalWeight = row.sumOf { it.spec.weight.toDouble() }.toFloat()
 
-            // Indent row 2 (A..L) symmetrically only on 26-key QWERTY
-            val sideExtra = if (!isSymbolsMode && !isNineGrid && rowIndex == 1) {
+            // Indent row 2 (A..L) symmetrically only on 26-key Latin/Pinyin QWERTY
+            val sideExtra = if (!isSymbolsMode && !isNineGrid && !isArabicGrid && rowIndex == 1) {
                 (w - padX * 2f) * 0.048f
             } else {
                 0f
@@ -441,18 +672,40 @@ class CatKeyboardView @JvmOverloads constructor(
                     canvas.drawRoundRect(r, corner, corner, keyStrokePaint)
                 }
 
+                // Top-right quick digit hint (Row 1 Arabic) or clearly legible long-press dot indicator
+                val hasCharSubDigit = (spec.code == KeyCode.CHAR && spec.subLabel.isNotEmpty())
+                if (hasCharSubDigit) {
+                    subTextPaint.textSize = dp(if (isCompactLandscape) 8.5f else 9.5f)
+                    subTextPaint.textAlign = Paint.Align.RIGHT
+                    subTextPaint.color = colors.pinyinText
+                    subTextPaint.alpha = 200
+                    canvas.drawText(
+                        spec.subLabel,
+                        r.right - dp(4.8f),
+                        r.top + dp(if (isCompactLandscape) 10.2f else 11.8f),
+                        subTextPaint
+                    )
+                    subTextPaint.textAlign = Paint.Align.CENTER
+                    subTextPaint.alpha = 255
+                } else if (spec.popupVariants.isNotEmpty()) {
+                    subTextPaint.color = colors.pinyinText
+                    subTextPaint.alpha = 200
+                    canvas.drawCircle(r.right - dp(5.2f), r.top + dp(5.5f), dp(2.05f), subTextPaint)
+                    subTextPaint.alpha = 255
+                }
+
                 val cx = r.centerX()
                 val cy = r.centerY()
 
                 when (spec.code) {
                     KeyCode.SHIFT -> drawShiftIcon(canvas, cx, cy)
-                    KeyCode.BACKSPACE -> drawBackspaceIcon(canvas, cx, cy)
+                    KeyCode.BACKSPACE -> drawBackspaceIcon(canvas, cx, cy, r.width())
                     KeyCode.LANG_TOGGLE -> drawLangToggle(canvas, cx, cy)
                     KeyCode.SPACE -> {
                         if (spec.label.isNotEmpty()) {
                             smallTextPaint.textSize = dp(13.5f)
                             smallTextPaint.color = colors.pinyinText
-                            smallTextPaint.alpha = 145
+                            smallTextPaint.alpha = 155
                             val fm = smallTextPaint.fontMetrics
                             canvas.drawText(spec.label, cx, cy - (fm.ascent + fm.descent) * 0.5f, smallTextPaint)
                             smallTextPaint.alpha = 255
@@ -462,8 +715,9 @@ class CatKeyboardView @JvmOverloads constructor(
                         keyTextPaint.textSize = dp(20f)
                         keyTextPaint.color = colors.keyText
                         val fm = keyTextPaint.fontMetrics
-                        val baseline = cy - (fm.ascent + fm.descent) * 0.5f - dp(2.2f)
-                        canvas.drawText(",", cx, baseline, keyTextPaint)
+                        val baseOffset = if (spec.label == ",") dp(2.2f) else 0f
+                        val baseline = cy - (fm.ascent + fm.descent) * 0.5f - baseOffset
+                        canvas.drawText(spec.label, cx, baseline, keyTextPaint)
                     }
                     KeyCode.T9_DIGIT, KeyCode.T9_PUNCT -> {
                         // Crisp 9-Grid dual-label key: bold/clean UPPERCASE letters + subtle digit badge
@@ -493,22 +747,40 @@ class CatKeyboardView @JvmOverloads constructor(
                         val isSmallFn = (spec.code == KeyCode.ACTION ||
                             spec.code == KeyCode.MODE_SYMBOLS ||
                             spec.code == KeyCode.CLEAR_COMPOSING ||
-                            spec.label.length >= 2)
+                            spec.code == KeyCode.NUMERAL_TOGGLE ||
+                            spec.code == KeyCode.ARABIC_TASHKEEL_TOGGLE)
                         val paint = if (isSmallFn) {
                             smallTextPaint.apply {
-                                textSize = dp(if (spec.isAction) 15.5f else 14f)
-                                color = if (spec.isAction) colors.actionKeyText else colors.fnKeyText
+                                textSize = dp(if (spec.isAction) 15.5f else 13.5f)
+                                color = when {
+                                    spec.isAction -> colors.actionKeyText
+                                    spec.isHighlighted -> colors.firstCandidateText
+                                    else -> colors.fnKeyText
+                                }
+                                isFakeBoldText = spec.isHighlighted
+                                val maxW = (r.width() - dp(5f)).coerceAtLeast(dp(16f))
+                                while (measureText(spec.label) > maxW && textSize > dp(9.5f)) {
+                                    textSize -= dp(0.5f)
+                                }
                             }
                         } else {
                             keyTextPaint.apply {
-                                // Slightly refined size so UPPERCASE Q..M looks super sleek & balanced!
-                                textSize = dp(if (layoutMode == KeyboardLayoutMode.PINYIN_26 && !isSymbolsMode) 19.5f else 21f)
+                                textSize = when {
+                                    layoutMode.isArabic && (!isSymbolsMode || isArabicTashkeelPage) -> when {
+                                        spec.label.startsWith("\u25CC") -> dp(if (isCompactLandscape) 16.5f else 19f)
+                                        spec.label.length >= 2 -> dp(if (isCompactLandscape) 15.5f else 17.5f)
+                                        else -> dp(if (isCompactLandscape) 18f else 20.5f)
+                                    }
+                                    layoutMode == KeyboardLayoutMode.PINYIN_26 && !isSymbolsMode -> dp(19.5f)
+                                    else -> dp(21f)
+                                }
                                 color = if (spec.isFunction) colors.fnKeyText else colors.keyText
                             }
                         }
                         if (spec.label.isNotEmpty()) {
                             val fm = paint.fontMetrics
-                            val baseline = cy - (fm.ascent + fm.descent) * 0.5f
+                            val subDigitDy = if (hasCharSubDigit) dp(if (isCompactLandscape) 1.8f else 2.6f) else 0f
+                            val baseline = cy - (fm.ascent + fm.descent) * 0.5f + subDigitDy
                             // Optically center full-width CJK punctuation whose glyph sits in the bottom-left quadrant
                             val opticalDx = when (spec.label) {
                                 "，", "。", "、" -> dp(3.8f)
@@ -517,9 +789,58 @@ class CatKeyboardView @JvmOverloads constructor(
                             }
                             canvas.drawText(spec.label, cx + opticalDx, baseline, paint)
                         }
+                        if (isSmallFn) {
+                            smallTextPaint.isFakeBoldText = false
+                        }
                     }
                 }
             }
+        }
+
+        if (activePopupBox != null && popupVariants.isNotEmpty()) {
+            drawLongPressPopup(canvas)
+        }
+    }
+
+    private fun drawLongPressPopup(canvas: Canvas) {
+        val corner = dp(10f)
+        // Elevated shadow
+        keyShadowPaint.color = colors.keyShadow
+        canvas.drawRoundRect(
+            popupBgRect.left,
+            popupBgRect.top + dp(2f),
+            popupBgRect.right,
+            popupBgRect.bottom + dp(2.5f),
+            corner,
+            corner,
+            keyShadowPaint
+        )
+        // Popup surface + crisp accent border
+        keyBgPaint.color = colors.keyBg
+        canvas.drawRoundRect(popupBgRect, corner, corner, keyBgPaint)
+        keyStrokePaint.color = colors.actionKeyBg
+        canvas.drawRoundRect(popupBgRect, corner, corner, keyStrokePaint)
+
+        for (i in popupVariants.indices) {
+            val itemRect = popupItemRects.getOrNull(i) ?: continue
+            val isSel = (i == popupSelectedIndex)
+            if (isSel) {
+                keyBgPaint.color = colors.actionKeyBg
+                canvas.drawRoundRect(
+                    itemRect.left + dp(2f),
+                    itemRect.top + dp(2f),
+                    itemRect.right - dp(2f),
+                    itemRect.bottom - dp(2f),
+                    dp(7f),
+                    dp(7f),
+                    keyBgPaint
+                )
+            }
+            val label = popupVariants[i]
+            keyTextPaint.textSize = dp(if (label.length >= 2) 17f else 19.5f)
+            keyTextPaint.color = if (isSel) colors.actionKeyText else colors.keyText
+            val fm = keyTextPaint.fontMetrics
+            canvas.drawText(label, itemRect.centerX(), itemRect.centerY() - (fm.ascent + fm.descent) * 0.5f, keyTextPaint)
         }
     }
 
@@ -539,10 +860,11 @@ class CatKeyboardView @JvmOverloads constructor(
         iconStrokePaint.style = Paint.Style.STROKE
     }
 
-    private fun drawBackspaceIcon(canvas: Canvas, cx: Float, cy: Float) {
+    private fun drawBackspaceIcon(canvas: Canvas, cx: Float, cy: Float, keyWidth: Float) {
         iconStrokePaint.color = colors.fnKeyText
-        val w = dp(11f)
-        val h = dp(7.2f)
+        val scale = (keyWidth / dp(32f)).coerceIn(0.76f, 1.0f)
+        val w = dp(11f) * scale
+        val h = dp(7.2f) * scale
         backspacePath.reset()
         backspacePath.moveTo(cx - w, cy)
         backspacePath.lineTo(cx - w * 0.42f, cy - h)
@@ -551,35 +873,113 @@ class CatKeyboardView @JvmOverloads constructor(
         backspacePath.lineTo(cx - w * 0.42f, cy + h)
         backspacePath.close()
         canvas.drawPath(backspacePath, iconStrokePaint)
-        val xr = dp(3.2f)
-        val xcx = cx + dp(1.8f)
+        val xr = dp(3.2f) * scale
+        val xcx = cx + dp(1.8f) * scale
         canvas.drawLine(xcx - xr, cy - xr, xcx + xr, cy + xr, iconStrokePaint)
         canvas.drawLine(xcx + xr, cy - xr, xcx - xr, cy + xr, iconStrokePaint)
     }
 
     private fun drawLangToggle(canvas: Canvas, cx: Float, cy: Float) {
-        val cnActive = isChinese()
+        val (activeLabel, nextLabel) = when {
+            layoutMode.isChinese -> "中" to "EN"
+            layoutMode.isArabic -> "AR" to "中"
+            else -> "EN" to "AR"
+        }
         val p = smallTextPaint
-        val enUi = (copy.lang == UiLanguage.EN)
-        val leftLabel = if (enUi) "EN" else "中"
-        val rightLabel = if (enUi) "中" else "英"
-        val leftActive = if (enUi) !cnActive else cnActive
-
-        p.textSize = dp(if (leftActive) 13.5f else 11f)
         p.color = colors.fnKeyText
-        p.alpha = if (leftActive) 255 else 135
-        val fm1 = p.fontMetrics
-        val base1 = cy - (fm1.ascent + fm1.descent) * 0.5f
-        canvas.drawText(leftLabel, cx - dp(11f), base1, p)
+
+        val gap = dp(1.5f)
+        p.textSize = dp(13f)
+        val wActive = p.measureText(activeLabel)
+        val fm = p.fontMetrics
+        val baseY = cy - (fm.ascent + fm.descent) * 0.5f
+
+        p.textSize = dp(10f)
+        val wSlash = p.measureText("/")
+        p.textSize = dp(10.5f)
+        val wNext = p.measureText(nextLabel)
+
+        val totalW = wActive + gap + wSlash + gap + wNext
+        var x = cx - totalW * 0.5f
+
+        p.textSize = dp(13f)
+        p.alpha = 255
+        canvas.drawText(activeLabel, x + wActive * 0.5f, baseY, p)
+        x += wActive + gap
+
+        p.textSize = dp(10f)
+        p.alpha = 110
+        canvas.drawText("/", x + wSlash * 0.5f, baseY, p)
+        x += wSlash + gap
 
         p.textSize = dp(10.5f)
-        p.alpha = 110
-        canvas.drawText("/", cx + dp(1.5f), base1, p)
-
-        p.textSize = dp(if (!leftActive) 13.5f else 11f)
-        p.alpha = if (!leftActive) 255 else 135
-        canvas.drawText(rightLabel, cx + dp(11.5f), base1, p)
+        p.alpha = 140
+        canvas.drawText(nextLabel, x + wNext * 0.5f, baseY, p)
         p.alpha = 255
+    }
+
+    private fun openLongPressPopup() {
+        val box = pendingLongPressBox ?: return
+        val variants = box.spec.popupVariants
+        if (variants.isEmpty()) return
+
+        activePopupBox = box
+        activePopupPointerId = pendingLongPressPointerId
+        pendingLongPressBox = null
+        pendingLongPressPointerId = -1
+        popupVariants = variants
+        popupSelectedIndex = 0
+
+        val pad = dp(4f)
+        val maxPopupW = (width - dp(12f)).coerceAtLeast(dp(60f))
+        val itemW = minOf(dp(36f), (maxPopupW - pad * 2f) / variants.size)
+        val popupW = itemW * variants.size + pad * 2f
+        val popupH = dp(if (isCompactLandscape) 36f else 44f)
+
+        var left = box.rect.centerX() - popupW * 0.5f
+        left = left.coerceIn(dp(6f), (width - dp(6f) - popupW).coerceAtLeast(dp(6f)))
+
+        val aboveTop = box.rect.top - popupH - dp(6f)
+        val top = if (aboveTop >= dp(2f)) {
+            aboveTop
+        } else {
+            (box.rect.bottom + dp(6f)).coerceAtMost((height - popupH - dp(2f)).coerceAtLeast(dp(2f)))
+        }
+        popupBgRect.set(left, top, left + popupW, top + popupH)
+
+        val rects = ArrayList<RectF>(variants.size)
+        for (i in variants.indices) {
+            val l = left + pad + i * itemW
+            rects.add(RectF(l, top + pad, l + itemW, top + popupH - pad))
+        }
+        popupItemRects = rects
+
+        if (hapticEnabled) {
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        }
+        invalidate()
+    }
+
+    private fun updatePopupSelection(touchX: Float) {
+        if (popupItemRects.isEmpty()) return
+        var bestIdx = 0
+        var bestDist = Float.MAX_VALUE
+        for (i in popupItemRects.indices) {
+            val r = popupItemRects[i]
+            if (touchX >= r.left && touchX <= r.right) {
+                bestIdx = i
+                break
+            }
+            val dist = kotlin.math.abs(touchX - r.centerX())
+            if (dist < bestDist) {
+                bestDist = dist
+                bestIdx = i
+            }
+        }
+        if (popupSelectedIndex != bestIdx) {
+            popupSelectedIndex = bestIdx
+            invalidate()
+        }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -589,6 +989,15 @@ class CatKeyboardView @JvmOverloads constructor(
 
         when (action) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (activePopupBox != null) return true
+
+                // Flush any pending long-press key immediately for fast two-thumb typing
+                val prevPending = pendingLongPressBox
+                if (prevPending != null) {
+                    clearLongPressState()
+                    dispatchKey(prevPending)
+                }
+
                 val x = event.getX(idx)
                 val y = event.getY(idx)
                 val hit = findKey(x, y)
@@ -598,11 +1007,18 @@ class CatKeyboardView @JvmOverloads constructor(
                         hit.spec.code == KeyCode.SHIFT)
                 ) {
                     activePointers[pointerId] = hit
-                    dispatchKey(hit)
-                    if (hit.spec.code == KeyCode.BACKSPACE) {
-                        repeatingBackspaceBox = hit
-                        handler.removeCallbacks(backspaceRepeater)
-                        handler.postDelayed(backspaceRepeater, 280L)
+                    if (hit.spec.popupVariants.isNotEmpty()) {
+                        pendingLongPressPointerId = pointerId
+                        pendingLongPressBox = hit
+                        handler.removeCallbacks(longPressRunnable)
+                        handler.postDelayed(longPressRunnable, 310L)
+                    } else {
+                        dispatchKey(hit)
+                        if (hit.spec.code == KeyCode.BACKSPACE) {
+                            repeatingBackspaceBox = hit
+                            handler.removeCallbacks(backspaceRepeater)
+                            handler.postDelayed(backspaceRepeater, 280L)
+                        }
                     }
                     invalidate()
                 }
@@ -610,6 +1026,33 @@ class CatKeyboardView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_MOVE -> {
+                if (activePopupBox != null) {
+                    for (i in 0 until event.pointerCount) {
+                        if (event.getPointerId(i) == activePopupPointerId) {
+                            updatePopupSelection(event.getX(i))
+                            break
+                        }
+                    }
+                    return true
+                }
+
+                val pending = pendingLongPressBox
+                if (pending != null) {
+                    val tol = dp(18f)
+                    for (i in 0 until event.pointerCount) {
+                        if (event.getPointerId(i) == pendingLongPressPointerId) {
+                            val mx = event.getX(i)
+                            val my = event.getY(i)
+                            if (mx < pending.rect.left - tol || mx > pending.rect.right + tol ||
+                                my < pending.rect.top - tol || my > pending.rect.bottom + tol
+                            ) {
+                                handler.removeCallbacks(longPressRunnable)
+                            }
+                            break
+                        }
+                    }
+                }
+
                 val bs = repeatingBackspaceBox
                 if (bs != null) {
                     var stillOnBackspace = false
@@ -637,6 +1080,31 @@ class CatKeyboardView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                if (activePopupBox != null && pointerId == activePopupPointerId) {
+                    val box = activePopupBox!!
+                    val chosen = popupVariants.getOrNull(popupSelectedIndex)
+                    clearLongPressState()
+                    activePointers.remove(pointerId)
+                    if (chosen != null) {
+                        dispatchSpec(
+                            KeySpec(KeyCode.CHAR, chosen, chosen),
+                            box.rect.centerX(),
+                            box.rect.centerY()
+                        )
+                    }
+                    invalidate()
+                    return true
+                }
+
+                if (pendingLongPressBox != null && pointerId == pendingLongPressPointerId) {
+                    val box = pendingLongPressBox!!
+                    clearLongPressState()
+                    activePointers.remove(pointerId)
+                    dispatchKey(box)
+                    invalidate()
+                    return true
+                }
+
                 val prev = activePointers.remove(pointerId)
                 if (prev != null && prev === repeatingBackspaceBox) {
                     stopBackspaceRepeat()
@@ -660,17 +1128,21 @@ class CatKeyboardView @JvmOverloads constructor(
 
     private fun dispatchKey(box: KeyBox) {
         if (box.spec.code == KeyCode.CLEAR_COMPOSING && box.spec.label.isEmpty()) return
+        dispatchSpec(box.spec, box.rect.centerX(), box.rect.centerY())
+    }
+
+    private fun dispatchSpec(spec: KeySpec, centerX: Float, centerY: Float) {
         if (hapticEnabled) {
             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
-        val fbType = when (box.spec.code) {
+        val fbType = when (spec.code) {
             KeyCode.BACKSPACE, KeyCode.CLEAR_COMPOSING -> KeyFeedbackType.DELETE
             KeyCode.SPACE -> KeyFeedbackType.SPACE
             KeyCode.ACTION -> KeyFeedbackType.ACTION
             KeyCode.CHAR, KeyCode.T9_DIGIT, KeyCode.T9_PUNCT, KeyCode.T9_SYLLABLE, KeyCode.COMMA -> KeyFeedbackType.LETTER
             else -> KeyFeedbackType.OTHER
         }
-        listener?.onKeyTriggered(box.spec, box.rect.centerX(), box.rect.centerY(), fbType)
+        listener?.onKeyTriggered(spec, centerX, centerY, fbType)
     }
 
     private fun findKey(x: Float, y: Float): KeyBox? {

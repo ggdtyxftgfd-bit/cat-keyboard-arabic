@@ -43,6 +43,10 @@ class MiniCatPreviewView(
             invalidate()
         }
 
+    init {
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         drawer.drawCatBodyAndFace(
@@ -61,7 +65,7 @@ class MiniCatPreviewView(
 }
 
 /**
- * Mini schematic icon illustrating 9-Grid vs 26-Key vs EN-26 inside the Keyboard Layout Picker panel.
+ * Mini schematic icon illustrating 9-Grid vs 26-Key vs EN-26 vs Arabic inside the Keyboard Layout Picker panel.
  */
 private class LayoutSchematicView(
     context: Context,
@@ -111,6 +115,10 @@ private class LayoutSchematicView(
             KeyboardLayoutMode.ENGLISH_26 -> {
                 val fm = textPaint.fontMetrics
                 canvas.drawText("EN az", width * 0.5f, height * 0.5f - (fm.ascent + fm.descent) * 0.5f, textPaint)
+            }
+            KeyboardLayoutMode.ARABIC -> {
+                val fm = textPaint.fontMetrics
+                canvas.drawText("عربي", width * 0.5f, height * 0.5f - (fm.ascent + fm.descent) * 0.5f, textPaint)
             }
         }
     }
@@ -347,6 +355,8 @@ class CatKeyboardContainer(
     )
 
     init {
+        // Critical RTL safeguard: keep keyboard container, toolbar cat slot, canvas, and paw overlay strictly LTR
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
         layoutParams = ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
@@ -355,6 +365,7 @@ class CatKeyboardContainer(
         clipToPadding = false
 
         rootColumn = LinearLayout(context).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             orientation = LinearLayout.VERTICAL
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         }
@@ -364,11 +375,13 @@ class CatKeyboardContainer(
         val bodyDp = if (isLandscape) 168f else 224f
         val headerH = dp(headerDp)
         headerFrame = FrameLayout(context).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, headerH)
             setPadding(dp(8f), dp(4f), dp(8f), dp(2f))
         }
 
         toolbarRow = LinearLayout(context).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
@@ -376,6 +389,7 @@ class CatKeyboardContainer(
 
         // Dedicated sub-panel header: [← Back] [Panel Title] [Cat Stage] [Hide KB]
         panelHeaderRow = LinearLayout(context).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
@@ -384,6 +398,7 @@ class CatKeyboardContainer(
         buildPanelHeader()
 
         candidateColumn = LinearLayout(context).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
@@ -426,6 +441,7 @@ class CatKeyboardContainer(
         candidateColumn.addView(candRow)
 
         bodyStack = FrameLayout(context).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(bodyDp))
         }
 
@@ -650,16 +666,31 @@ class CatKeyboardContainer(
         }
         updateToolbarFocusPill()
 
+        panelContainer.layoutDirection = if (copy.lang == UiLanguage.AR) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         panelContainer.removeAllViews()
         panelScroll.scrollTo(0, 0)
         when (name) {
             "layouts" -> {
                 val cur = keyboardView.getLayoutMode()
-                // Show English 26-Key first for English UI, Pinyin 9-Grid first for Chinese UI
-                val orderedModes = if (copy.lang == UiLanguage.EN) {
-                    listOf(KeyboardLayoutMode.ENGLISH_26, KeyboardLayoutMode.PINYIN_26, KeyboardLayoutMode.PINYIN_9)
-                } else {
-                    listOf(KeyboardLayoutMode.PINYIN_9, KeyboardLayoutMode.PINYIN_26, KeyboardLayoutMode.ENGLISH_26)
+                val orderedModes = when (copy.lang) {
+                    UiLanguage.AR -> listOf(
+                        KeyboardLayoutMode.ARABIC,
+                        KeyboardLayoutMode.ENGLISH_26,
+                        KeyboardLayoutMode.PINYIN_26,
+                        KeyboardLayoutMode.PINYIN_9
+                    )
+                    UiLanguage.EN -> listOf(
+                        KeyboardLayoutMode.ENGLISH_26,
+                        KeyboardLayoutMode.ARABIC,
+                        KeyboardLayoutMode.PINYIN_26,
+                        KeyboardLayoutMode.PINYIN_9
+                    )
+                    else -> listOf(
+                        KeyboardLayoutMode.PINYIN_9,
+                        KeyboardLayoutMode.PINYIN_26,
+                        KeyboardLayoutMode.ENGLISH_26,
+                        KeyboardLayoutMode.ARABIC
+                    )
                 }
                 orderedModes.forEach { mode ->
                     panelContainer.addView(buildLayoutModeCard(mode, selected = (mode == cur && !keyboardView.isSymbols())))
@@ -843,12 +874,14 @@ class CatKeyboardContainer(
         }
         col.addView(TextView(context).apply {
             text = AppStrings.layoutTitle(mode, copy.lang)
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             setTextColor(if (selected) themeColors.actionKeyBg else themeColors.keyText)
             paint.isFakeBoldText = true
         })
         col.addView(TextView(context).apply {
             text = AppStrings.layoutSubtitle(mode, copy.lang)
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             setTextColor(themeColors.pinyinText)
             setPadding(0, dp(2f), 0, 0)
@@ -863,6 +896,12 @@ class CatKeyboardContainer(
             background = GradientDrawable().apply {
                 setColor(if (selected) themeColors.actionKeyBg else themeColors.background)
                 cornerRadius = dpF(14f)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LayoutParams.WRAP_CONTENT,
+                LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = dp(8f)
             }
         }
 
@@ -904,12 +943,14 @@ class CatKeyboardContainer(
         }
         tile.addView(TextView(context).apply {
             text = title
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             setTextColor(themeColors.keyText)
             paint.isFakeBoldText = true
         })
         tile.addView(TextView(context).apply {
             text = status
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             setTextColor(if (active) themeColors.actionKeyBg else themeColors.pinyinText)
             setPadding(0, dp(2f), 0, 0)
@@ -921,7 +962,7 @@ class CatKeyboardContainer(
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10f), dp(8f), dp(12f), dp(8f))
+            setPaddingRelative(dp(10f), dp(8f), dp(12f), dp(8f))
             background = GradientDrawable().apply {
                 setColor(themeColors.keyBg)
                 cornerRadius = dpF(12f)
@@ -956,12 +997,14 @@ class CatKeyboardContainer(
         val nameText = AppStrings.catName(skin, copy.lang)
         col.addView(TextView(context).apply {
             text = if (selected) "$nameText ✓" else nameText
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
             setTextColor(if (selected) themeColors.actionKeyBg else themeColors.keyText)
             paint.isFakeBoldText = true
         })
         col.addView(TextView(context).apply {
             text = AppStrings.catTag(skin, copy.lang)
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             setTextColor(themeColors.pinyinText)
             setPadding(0, dp(2f), 0, 0)

@@ -9,12 +9,14 @@ import java.util.Locale
 enum class UiLanguage(val id: String, val badgeLabel: String) {
     AUTO("auto", "Auto"),
     EN("en", "EN"),
-    ZH("zh", "中文");
+    ZH("zh", "中文"),
+    AR("ar", "العربية");
 
     fun next(): UiLanguage = when (this) {
         AUTO -> EN
         EN -> ZH
-        ZH -> AUTO
+        ZH -> AR
+        AR -> AUTO
     }
 
     companion object {
@@ -23,9 +25,16 @@ enum class UiLanguage(val id: String, val badgeLabel: String) {
         fun isSystemChinese(): Boolean =
             Locale.getDefault().language.lowercase().startsWith("zh")
 
+        fun isSystemArabic(): Boolean =
+            Locale.getDefault().language.lowercase().startsWith("ar")
+
         fun resolveEffective(pref: UiLanguage): UiLanguage {
             if (pref != AUTO) return pref
-            return if (isSystemChinese()) ZH else EN
+            return when {
+                isSystemArabic() -> AR
+                isSystemChinese() -> ZH
+                else -> EN
+            }
         }
     }
 }
@@ -96,9 +105,14 @@ object AppStrings {
     }
 
     fun uiLangLabel(pref: UiLanguage, effective: UiLanguage): String = when (pref) {
-        UiLanguage.AUTO -> if (effective == UiLanguage.ZH) "跟随系统 (中文)" else "Auto (EN)"
+        UiLanguage.AUTO -> when (effective) {
+            UiLanguage.ZH -> "跟随系统 (中文)"
+            UiLanguage.AR -> "تلقائي (العربية)"
+            else -> "Auto (EN)"
+        }
         UiLanguage.EN -> "English"
         UiLanguage.ZH -> "简体中文"
+        UiLanguage.AR -> "العربية"
     }
 
     fun catName(skin: CatSkin, lang: UiLanguage): String = when (lang) {
@@ -107,6 +121,12 @@ object AppStrings {
             CatSkin.ORANGE -> "大橘猫"
             CatSkin.CALICO -> "三花猫"
             CatSkin.SIAMESE -> "暹罗猫"
+        }
+        UiLanguage.AR -> when (skin) {
+            CatSkin.BLACK -> "قط أسود"
+            CatSkin.ORANGE -> "قط برتقالي"
+            CatSkin.CALICO -> "قط مرقّط"
+            CatSkin.SIAMESE -> "قط سيامي"
         }
         else -> when (skin) {
             CatSkin.BLACK -> "Black Cat"
@@ -123,6 +143,12 @@ object AppStrings {
             CatSkin.CALICO -> "异色双爪"
             CatSkin.SIAMESE -> "挖煤蓝瞳"
         }
+        UiLanguage.AR -> when (skin) {
+            CatSkin.BLACK -> "الكلاسيكي الأصلي"
+            CatSkin.ORANGE -> "قط مخطط دافئ"
+            CatSkin.CALICO -> "مخالب ثنائية اللون"
+            CatSkin.SIAMESE -> "عيون زرقاء لامعة"
+        }
         else -> when (skin) {
             CatSkin.BLACK -> "Classic Shadow"
             CatSkin.ORANGE -> "Warm Tabby"
@@ -136,11 +162,19 @@ object AppStrings {
             KeyboardLayoutMode.PINYIN_9 -> "拼音 9 宫格"
             KeyboardLayoutMode.PINYIN_26 -> "拼音 26 键"
             KeyboardLayoutMode.ENGLISH_26 -> "英文 26 键"
+            KeyboardLayoutMode.ARABIC -> "阿拉伯语键盘"
+        }
+        UiLanguage.AR -> when (mode) {
+            KeyboardLayoutMode.PINYIN_9 -> "بينيين 9 مفاتيح"
+            KeyboardLayoutMode.PINYIN_26 -> "بينيين 26 مفتاحاً"
+            KeyboardLayoutMode.ENGLISH_26 -> "الإنجليزية 26 مفتاحاً"
+            KeyboardLayoutMode.ARABIC -> "لوحة المفاتيح العربية"
         }
         else -> when (mode) {
             KeyboardLayoutMode.PINYIN_9 -> "Pinyin 9-Grid"
             KeyboardLayoutMode.PINYIN_26 -> "Pinyin 26-Key"
             KeyboardLayoutMode.ENGLISH_26 -> "English 26-Key"
+            KeyboardLayoutMode.ARABIC -> "Arabic Keyboard"
         }
     }
 
@@ -149,11 +183,19 @@ object AppStrings {
             KeyboardLayoutMode.PINYIN_9 -> "单手大键 · 左侧音节筛选"
             KeyboardLayoutMode.PINYIN_26 -> "标准全键 · 大写字母显示"
             KeyboardLayoutMode.ENGLISH_26 -> "英文直输 · 双击空格出句号"
+            KeyboardLayoutMode.ARABIC -> "标准阿拉伯语 · 音符与长按变体"
+        }
+        UiLanguage.AR -> when (mode) {
+            KeyboardLayoutMode.PINYIN_9 -> "لوحة T9 بيد واحدة · تصفية المقاطع"
+            KeyboardLayoutMode.PINYIN_26 -> "لوحة كاملة · حروف كبيرة"
+            KeyboardLayoutMode.ENGLISH_26 -> "كتابة مباشرة · مسافة مزدوجة للنقطة"
+            KeyboardLayoutMode.ARABIC -> "عربي قياسي · تشكيل وهمزات ورموز"
         }
         else -> when (mode) {
             KeyboardLayoutMode.PINYIN_9 -> "One-hand T9 · Syllable filter"
             KeyboardLayoutMode.PINYIN_26 -> "Full QWERTY · Uppercase keys"
             KeyboardLayoutMode.ENGLISH_26 -> "Direct QWERTY · Double-space ."
+            KeyboardLayoutMode.ARABIC -> "Standard Arabic · Tashkeel & variants"
         }
     }
 
@@ -211,6 +253,62 @@ object AppStrings {
             quickPhrases = listOf(
                 "好的收到～", "稍等一下马上到！", "哈哈哈哈哈太好笑了", "辛苦啦！",
                 "在干嘛呢？", "晚安好梦 🌙", "吃了吗？", "喵喵喵 🐾"
+            )
+        )
+
+        UiLanguage.AR -> LocalizedCopy(
+            lang = UiLanguage.AR,
+            appTitle = "لوحة مفاتيح القطة",
+            appSubtitle = "تعمل دون إنترنت بالكامل · بلا أذونات شبكة · 4 قطط قابلة للتبديل",
+            statusReady = "جاهزة · اضغط على حقل النص أدناه للتجربة",
+            statusEnabled = "مُفعّلة · اضغط على الخطوة 2 للتبديل",
+            statusDisabled = "غير مفعّلة · فعّل لوحة مفاتيح القطة في خطوتين",
+            chooseCatTitle = "اختر قطتك للوحة المفاتيح",
+            chooseCatHint = "يمكن التبديل من الشريط العلوي",
+            step1Title = "التفعيل من إعدادات النظام",
+            step1Desc = "فعّل خدمة «لوحة مفاتيح القطة»",
+            step1CtaTodo = "تفعيل",
+            step1CtaDone = "مُفعّلة",
+            step2Title = "التبديل إلى لوحة مفاتيح القطة",
+            step2Desc = "اخترها كلوحة المفاتيح النشطة",
+            step2CtaTodo = "تبديل",
+            step2CtaDone = "نشطة",
+            playgroundTitle = "مساحة التجربة الفورية",
+            playgroundNormalHint = "اكتب بسرعة لترى قطرات العرق، اضغط مطوّلاً على الحذف، أو حقق 30 نقرة متتالية…",
+            playgroundPwdHint = "تجربة كلمة المرور: القطة تغطي عينيها للخصوصية",
+            footerCredit = "Crafted by  X: @maobao_ai",
+            panelLayouts = "تخطيط لوحة المفاتيح",
+            panelSettings = "إعدادات سريعة",
+            panelCats = "اختر القطة",
+            panelEmoji = "الرموز والعبارات",
+            badgeCurrent = "نشطة ✓",
+            badgeSwitch = "تبديل",
+            setSound = "صوت المفاتيح",
+            setHaptic = "الاهتزاز",
+            setBtMute = "كتم تلقائي بالبلوتوث",
+            setTheme = "المظهر",
+            setUiLang = "لغة الواجهة",
+            setSwitchIme = "تبديل لوحة المفاتيح",
+            setSwitchImeSub = "قائمة لوحات النظام",
+            setAuthor = "المطوّر",
+            stateOn = "مُفعّل",
+            stateMuted = "صامت",
+            stateOff = "متوقف",
+            stateDark = "داكن",
+            stateLight = "فاتح",
+            keySend = "إرسال",
+            keySearch = "بحث",
+            keyGo = "انتقال",
+            keyNext = "التالي",
+            keyDone = "تم",
+            keyConfirm = "تأكيد",
+            keySpace = "مسافة",
+            keyClear = "مسح",
+            keySymbols = "رموز",
+            keyReturn = "أبج",
+            quickPhrases = listOf(
+                "حسناً، تم!", "في الطريق!", "ههههه رائع 😂", "شكراً جزيلاً!",
+                "كيف حالك؟", "تصبح على خير 🌙", "فهمت 👍", "مياو مياو 🐾"
             )
         )
 
