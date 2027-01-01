@@ -4,35 +4,47 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Rounded squircle badge matching keyboard light surface -->
     <path
-        android:fillColor="#E8EBF0"
-        android:pathData="M0,0h108v108h-108z" />
-    <!-- Ears -->
-    <path
-        android:fillColor="#141518"
-        android:pathData="M28,48 L33,22 L48,38 Z" />
-    <path
-        android:fillColor="#141518"
-        android:pathData="M80,48 L75,22 L60,38 Z" />
-    <!-- Head & Body -->
-    <path
-        android:fillColor="#141518"
-        android:pathData="M24,54 a30,24 0 1,0 60,0 a30,24 0 1,0 -60,0 Z" />
-    <path
-        android:fillColor="#141518"
-        android:pathData="M31,66 h46 a12,12 0 0,1 12,12 v6 a12,12 0 0,1 -12,12 h-46 a12,12 0 0,1 -12,-12 v-6 a12,12 0 0,1 12,-12 Z" />
-    <!-- Eyes -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M36,52 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0 Z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M58,52 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0 Z" />
-    <!-- Pupils -->
-    <path
-        android:fillColor="#141518"
-        android:pathData="M41,52 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 Z" />
-    <path
-        android:fillColor="#141518"
-        android:pathData="M60,52 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 Z" />
+        android:fillColor="#EBEEF3"
+        android:pathData="M 24,6 L 84,6 A 18,18 0 0,1 102,24 L 102,84 A 18,18 0 0,1 84,102 L 24,102 A 18,18 0 0,1 6,84 L 6,24 A 18,18 0 0,1 24,6 Z"
+        android:strokeColor="#DCE0E8"
+        android:strokeWidth="1.2" />
+    <!-- Exact 1:1 Black Cat from CatVectorDrawer -->
+    <group
+        android:scaleX="1.48"
+        android:scaleY="1.48"
+        android:translateX="54"
+        android:translateY="51.8">
+        <path
+            android:fillColor="#141518"
+            android:pathData="M -10.7,15.0 L -6.5,15.0 L -6.5,20.4 L -10.7,20.4 Z M -12.6,20.4 a 4.0,4.6 0 1,0 8.0,0 a 4.0,4.6 0 1,0 -8.0,0 Z M 6.5,15.0 L 10.7,15.0 L 10.7,20.4 L 6.5,20.4 Z M 4.6,20.4 a 4.0,4.6 0 1,0 8.0,0 a 4.0,4.6 0 1,0 -8.0,0 Z" />
+        <path
+            android:fillColor="#141518"
+            android:pathData="M 0,-12.8 Q 5.2,-13.2 11.6,-21.6 Q 13.2,-23.0 14.0,-20.8 C 15.2,-14.0 18.6,-5.5 18.2,2.8 Q 17.8,8.8 14.6,11.4 L 17.6,16.2 L -17.6,16.2 L -14.6,11.4 Q -17.8,8.8 -18.2,2.8 C -18.6,-5.5 -15.2,-14.0 -14.0,-20.8 Q -13.2,-23.0 -11.6,-21.6 Q -5.2,-13.2 0,-12.8 Z" />
+        <group
+            android:pivotX="-6.8"
+            android:pivotY="-1.0"
+            android:rotation="-6">
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M -11.95,-1.0 a 5.15,5.65 0 1,0 10.30,0 a 5.15,5.65 0 1,0 -10.30,0 Z" />
+        </group>
+        <group
+            android:pivotX="6.8"
+            android:pivotY="-1.0"
+            android:rotation="6">
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M 1.65,-1.0 a 5.15,5.65 0 1,0 10.30,0 a 5.15,5.65 0 1,0 -10.30,0 Z" />
+        </group>
+        <path
+            android:fillColor="#141518"
+            android:pathData="M -8.30,-0.6 a 2.05,3.45 0 1,0 4.10,0 a 2.05,3.45 0 1,0 -4.10,0 Z M 4.20,-0.6 a 2.05,3.45 0 1,0 4.10,0 a 2.05,3.45 0 1,0 -4.10,0 Z" />
+        <path
+            android:pathData="M -10.8,6.8 L -19.2,7.2 M -10.8,8.7 L -19.8,10.1 M -10.6,10.5 L -18.6,13.0 M 10.8,6.8 L 19.2,7.2 M 10.8,8.7 L 19.8,10.1 M 10.6,10.5 L 18.6,13.0"
+            android:strokeColor="#B5B9C2"
+            android:strokeLineCap="round"
+            android:strokeWidth="1.05" />
+    </group>
 </vector>

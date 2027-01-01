@@ -117,10 +117,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusPill: LinearLayout
     private lateinit var chooseCatTitle: TextView
     private lateinit var chooseCatHint: TextView
+    private lateinit var step1Row: LinearLayout
     private lateinit var step1Circle: TextView
     private lateinit var step1Title: TextView
     private lateinit var step1Desc: TextView
     private lateinit var step1Action: TextView
+    private lateinit var step2Row: LinearLayout
     private lateinit var step2Circle: TextView
     private lateinit var step2Title: TextView
     private lateinit var step2Desc: TextView
@@ -316,9 +318,10 @@ class MainActivity : AppCompatActivity() {
 
         // ---- 3. 2-Step Onboarding Card ----
         val setupCard = makeCard()
-        val s1 = makeStepRow("1", false) {
+        val s1 = makeStepRow("1", true) {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         }
+        step1Row = s1.row
         step1Circle = s1.circle
         step1Title = s1.title
         step1Desc = s1.desc
@@ -332,10 +335,16 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val s2 = makeStepRow("2", true) {
+        val s2 = makeStepRow("2", false) {
             val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-            imm.showInputMethodPicker()
+            val isEnabledNow = runCatching {
+                imm.enabledInputMethodList.any { it.packageName == packageName }
+            }.getOrDefault(false)
+            if (isEnabledNow) {
+                imm.showInputMethodPicker()
+            }
         }
+        step2Row = s2.row
         step2Circle = s2.circle
         step2Title = s2.title
         step2Desc = s2.desc
@@ -572,6 +581,16 @@ class MainActivity : AppCompatActivity() {
         applySelectedSkinUI(CatSkinStore.getSkin(this))
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            refreshStatus()
+            window.decorView.postDelayed({
+                if (!isFinishing && !isDestroyed) refreshStatus()
+            }, 250L)
+        }
+    }
+
     private fun refreshStatus() {
         val copy = AppStrings.current(this)
         val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
@@ -581,7 +600,7 @@ class MainActivity : AppCompatActivity() {
         val defaultIme = runCatching {
             Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
         }.getOrNull() ?: ""
-        val selected = defaultIme.contains(packageName)
+        val selected = enabled && defaultIme.contains(packageName)
 
         if (enabled) {
             step1Circle.text = "✓"
@@ -598,20 +617,40 @@ class MainActivity : AppCompatActivity() {
             }
         } else {
             step1Circle.text = "1"
-            step1Circle.setTextColor(Color.parseColor("#16181D"))
+            step1Circle.setTextColor(Color.parseColor("#D94469"))
             step1Circle.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#F0F2F6"))
+                setColor(Color.parseColor("#FCEBF0"))
             }
             step1Action.text = copy.step1CtaTodo
-            step1Action.setTextColor(Color.parseColor("#16181D"))
+            step1Action.setTextColor(Color.WHITE)
             step1Action.background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F1F3F7"))
+                setColor(Color.parseColor("#E5587B"))
                 cornerRadius = dpF(16f)
             }
         }
 
-        if (selected) {
+        if (!enabled) {
+            // Disabled & grayed out until Step 1 is enabled
+            step2Row.isEnabled = false
+            step2Row.isClickable = false
+            step2Row.alpha = 0.55f
+            step2Circle.text = "2"
+            step2Circle.setTextColor(Color.parseColor("#A6AEBC"))
+            step2Circle.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#F1F3F7"))
+            }
+            step2Action.text = copy.step2CtaTodo
+            step2Action.setTextColor(Color.parseColor("#A0A7B5"))
+            step2Action.background = GradientDrawable().apply {
+                setColor(Color.parseColor("#ECEFF4"))
+                cornerRadius = dpF(16f)
+            }
+        } else if (selected) {
+            step2Row.isEnabled = true
+            step2Row.isClickable = true
+            step2Row.alpha = 1.0f
             step2Circle.text = "✓"
             step2Circle.setTextColor(Color.WHITE)
             step2Circle.background = GradientDrawable().apply {
@@ -625,11 +664,15 @@ class MainActivity : AppCompatActivity() {
                 cornerRadius = dpF(16f)
             }
         } else {
+            // Step 1 enabled -> unlock Step 2 and highlight in primary red
+            step2Row.isEnabled = true
+            step2Row.isClickable = true
+            step2Row.alpha = 1.0f
             step2Circle.text = "2"
-            step2Circle.setTextColor(Color.parseColor("#16181D"))
+            step2Circle.setTextColor(Color.parseColor("#D94469"))
             step2Circle.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#F0F2F6"))
+                setColor(Color.parseColor("#FCEBF0"))
             }
             step2Action.text = copy.step2CtaTodo
             step2Action.setTextColor(Color.WHITE)
