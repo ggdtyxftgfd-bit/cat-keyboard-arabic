@@ -199,6 +199,7 @@ class CatOverlayView @JvmOverloads constructor(
     }
 
     init {
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
         isClickable = false
         isFocusable = false
         isFocusableInTouchMode = false

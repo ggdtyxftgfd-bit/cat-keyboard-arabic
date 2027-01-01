@@ -85,6 +85,10 @@ private class HeroCatView(context: Context) : View(context) {
         return super.onTouchEvent(event)
     }
 
+    init {
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         drawer.drawCatBodyAndFace(
@@ -104,10 +108,11 @@ private class HeroCatView(context: Context) : View(context) {
 }
 
 /**
- * Bilingual (EN / ZH) minimalist onboarding, 4-Cat skin studio & live typing playground.
+ * Trilingual (EN / ZH / AR) minimalist onboarding, 4-Cat skin studio & live typing playground.
  */
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var rootScroll: ScrollView
     private lateinit var heroCat: HeroCatView
     private lateinit var langPill: TextView
     private lateinit var titleText: TextView
@@ -148,10 +153,11 @@ class MainActivity : AppCompatActivity() {
 
         val currentSkin = CatSkinStore.getSkin(this)
         val pageBg = Color.parseColor("#F6F7FA")
-        val scroll = ScrollView(this).apply {
+        rootScroll = ScrollView(this).apply {
             setBackgroundColor(pageBg)
             isVerticalScrollBarEnabled = false
         }
+        val scroll = rootScroll
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -159,7 +165,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(20f), dp(14f), dp(20f), dp(30f))
         }
 
-        // ---- 0. Top-right instant Language Switcher Pill (Auto / EN / 中文) ----
+        // ---- 0. Top-end instant Language Switcher Pill (Auto / EN / 中文 / العربية) ----
         val topBar = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -207,6 +213,7 @@ class MainActivity : AppCompatActivity() {
         }
         val authorChip = TextView(this).apply {
             text = "X: @maobao_ai"
+            textDirection = View.TEXT_DIRECTION_LTR
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             setTextColor(Color.parseColor("#4B5160"))
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
@@ -233,7 +240,7 @@ class MainActivity : AppCompatActivity() {
         statusPill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12f), dp(5f), dp(14f), dp(5f))
+            setPaddingRelative(dp(12f), dp(5f), dp(14f), dp(5f))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -266,10 +273,13 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(2f), 0, dp(2f), dp(10f))
         }
         chooseCatTitle = TextView(this).apply {
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(Color.parseColor("#16181D"))
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8f)
+            }
         }
         chooseCatHint = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
@@ -360,10 +370,15 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(16f), dp(14f), dp(16f), dp(16f))
         }
         playgroundTitle = TextView(this).apply {
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(Color.parseColor("#16181D"))
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            setPadding(dp(2f), 0, 0, dp(10f))
+            setPaddingRelative(dp(2f), 0, 0, dp(10f))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
         }
 
         normalInput = EditText(this).apply {
@@ -372,6 +387,7 @@ class MainActivity : AppCompatActivity() {
             minLines = 2
             maxLines = 4
             gravity = Gravity.TOP or Gravity.START
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
             setTextColor(Color.parseColor("#16181D"))
             setHintTextColor(Color.parseColor("#9BA2B0"))
@@ -388,6 +404,8 @@ class MainActivity : AppCompatActivity() {
 
         pwdInput = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(Color.parseColor("#16181D"))
             setHintTextColor(Color.parseColor("#9BA2B0"))
@@ -426,6 +444,7 @@ class MainActivity : AppCompatActivity() {
         }
         authorPill.addView(TextView(this).apply {
             text = "Crafted by  X: @maobao_ai"
+            textDirection = View.TEXT_DIRECTION_LTR
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTextColor(Color.parseColor("#4B5160"))
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
@@ -453,6 +472,10 @@ class MainActivity : AppCompatActivity() {
     private fun applyLocalization() {
         val pref = CatSkinStore.getUiLanguage(this)
         val copy = AppStrings.current(this)
+        val targetDir = if (copy.lang == UiLanguage.AR) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        if (rootScroll.layoutDirection != targetDir) {
+            rootScroll.layoutDirection = targetDir
+        }
         langPill.text = "🌐 ${pref.badgeLabel}"
         titleText.text = copy.appTitle
         subtitleText.text = copy.appSubtitle
@@ -542,14 +565,18 @@ class MainActivity : AppCompatActivity() {
 
         val textCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8f)
+            }
         }
         val tvTitle = TextView(this).apply {
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             setTextColor(Color.parseColor("#16181D"))
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val tvDesc = TextView(this).apply {
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTextColor(Color.parseColor("#868D9C"))
             setPadding(0, dp(2f), 0, 0)

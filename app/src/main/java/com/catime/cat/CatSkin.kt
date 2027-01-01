@@ -97,9 +97,11 @@ enum class CatSkin(
 enum class KeyboardLayoutMode(val id: String, val title: String, val subtitle: String) {
     PINYIN_9("pinyin_9", "拼音 9 宫格", "单手大键 · 左侧音节筛选"),
     PINYIN_26("pinyin_26", "拼音 26 键", "标准全键 · 大写字母显示"),
-    ENGLISH_26("english_26", "英文 26 键", "英文直输 · 支持大小写切换");
+    ENGLISH_26("english_26", "英文 26 键", "英文直输 · 支持大小写切换"),
+    ARABIC("arabic", "العربية", "عربي قياسي · تشكيل وهمزات ورموز");
 
-    val isChinese: Boolean get() = this != ENGLISH_26
+    val isChinese: Boolean get() = this == PINYIN_9 || this == PINYIN_26
+    val isArabic: Boolean get() = this == ARABIC
 
     companion object {
         fun fromId(id: String?): KeyboardLayoutMode =
@@ -139,11 +141,11 @@ object CatSkinStore {
         val p = prefs(context)
         val saved = p.getString(KEY_LAYOUT_MODE, null)
         if (saved != null) return KeyboardLayoutMode.fromId(saved)
-        // Smart first-launch default: Chinese devices start in Pinyin 26-Key; English/Global devices start in English 26-Key!
-        return if (com.catime.ime.UiLanguage.isSystemChinese()) {
-            KeyboardLayoutMode.PINYIN_26
-        } else {
-            KeyboardLayoutMode.ENGLISH_26
+        // Smart first-launch default: match device language (Arabic / Chinese / English)
+        return when {
+            com.catime.ime.UiLanguage.isSystemArabic() -> KeyboardLayoutMode.ARABIC
+            com.catime.ime.UiLanguage.isSystemChinese() -> KeyboardLayoutMode.PINYIN_26
+            else -> KeyboardLayoutMode.ENGLISH_26
         }
     }
 
