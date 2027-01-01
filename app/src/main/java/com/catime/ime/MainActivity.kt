@@ -420,6 +420,35 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
+        fun ensureInputVisibleAboveIme(target: View) {
+            target.post {
+                val rect = android.graphics.Rect(0, 0, target.width, target.height + dp(28f))
+                target.requestRectangleOnScreen(rect, false)
+            }
+        }
+
+        normalInput.setOnFocusChangeListener { v, hasFocus ->
+            if (hasFocus) ensureInputVisibleAboveIme(v)
+        }
+        normalInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (normalInput.hasFocus()) ensureInputVisibleAboveIme(normalInput)
+            }
+        })
+        pwdInput.setOnFocusChangeListener { v, hasFocus ->
+            if (hasFocus) ensureInputVisibleAboveIme(v)
+        }
+        rootScroll.addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom ->
+            if (bottom < oldBottom) {
+                val focused = currentFocus
+                if (focused === normalInput || focused === pwdInput) {
+                    ensureInputVisibleAboveIme(focused)
+                }
+            }
+        }
+
         playCard.addView(playgroundTitle)
         playCard.addView(normalInput)
         playCard.addView(pwdInput)
@@ -439,7 +468,7 @@ class MainActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 topMargin = dp(4f)
-                bottomMargin = dp(4f)
+                bottomMargin = dp(18f)
             }
         }
         authorPill.addView(TextView(this).apply {

@@ -325,54 +325,57 @@ class CatKeyboardView @JvmOverloads constructor(
     }
 
     /**
-     * Gboard-style mobile Arabic layout (exact 11 / 11 / 10+Backspace grid):
-     * - Row 1 (11 equal keys, L->R): ج ح خ ه ع غ ف ق ث ص ض  (with top-right quick digit hints 1..0 on first 10 keys)
-     * - Row 2 (11 equal keys, L->R): ط ك م ن ت ا ل ب ي س ش  (aligned cleanly under Row 1)
-     * - Row 3 (10 letters + Backspace, L->R): ذ ء ؤ ر ى ة و ز ظ د + ⌫
+     * Gboard-style mobile Arabic layout (exact 11 / 11 / 10+Backspace grid in strict LTR array order 0..10):
+     * - Row 1 (0..10): Dad, Sad, Theh, Qaf, Feh, Ghain, Ain, Heh, Khah, Hah, Jeem (digits 1..0 on 0..9, none on 10)
+     * - Row 2 (0..10): Sheen, Seen, Yeh, Beh, Lam, Alef, Teh, Noon, Meem, Kaf, Tah
+     * - Row 3 (0..10): Thal, Hamza, Waw-Hamza, Reh, Alef-Maksura, Teh-Marbuta, Waw, Zain, Zah, Dal, Backspace (1.0f)
      * - Extra letters, ligatures, and Tashkeel live in long-press popups and the Symbols -> تشكيل page.
      */
     private fun buildArabicRows(): List<List<KeySpec>> {
-        val digitChars = if (useArabicIndicDigits && !forceAsciiSymbols) "١٢٣٤٥٦٧٨٩٠" else "1234567890"
+        val digitChars = if (useArabicIndicDigits && !forceAsciiSymbols) "\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669\u0660" else "1234567890"
         fun d(idx: Int): String = digitChars[idx].toString()
 
+        // Row 1 (11 equal keys, weight = 1.0f each, LTR index 0 = far left .. 10 = far right)
         val r1 = listOf(
-            KeySpec(KeyCode.CHAR, "ج", subLabel = d(0), popupVariants = listOf(d(0))),
-            KeySpec(KeyCode.CHAR, "ح", subLabel = d(1), popupVariants = listOf(d(1))),
-            KeySpec(KeyCode.CHAR, "خ", subLabel = d(2), popupVariants = listOf(d(2))),
-            KeySpec(KeyCode.CHAR, "ه", subLabel = d(3), popupVariants = listOf(d(3), "ة")),
-            KeySpec(KeyCode.CHAR, "ع", subLabel = d(4), popupVariants = listOf(d(4))),
-            KeySpec(KeyCode.CHAR, "غ", subLabel = d(5), popupVariants = listOf(d(5))),
-            KeySpec(KeyCode.CHAR, "ف", subLabel = d(6), popupVariants = listOf(d(6))),
-            KeySpec(KeyCode.CHAR, "ق", subLabel = d(7), popupVariants = listOf(d(7))),
-            KeySpec(KeyCode.CHAR, "ث", subLabel = d(8), popupVariants = listOf(d(8))),
-            KeySpec(KeyCode.CHAR, "ص", subLabel = d(9), popupVariants = listOf(d(9))),
-            KeySpec(KeyCode.CHAR, "ض")
+            KeySpec(KeyCode.CHAR, "\u0636", weight = 1.0f, subLabel = d(0), popupVariants = listOf(d(0))),            // 0: Dad (1)
+            KeySpec(KeyCode.CHAR, "\u0635", weight = 1.0f, subLabel = d(1), popupVariants = listOf(d(1))),            // 1: Sad (2)
+            KeySpec(KeyCode.CHAR, "\u062B", weight = 1.0f, subLabel = d(2), popupVariants = listOf(d(2))),            // 2: Theh (3)
+            KeySpec(KeyCode.CHAR, "\u0642", weight = 1.0f, subLabel = d(3), popupVariants = listOf(d(3))),            // 3: Qaf (4)
+            KeySpec(KeyCode.CHAR, "\u0641", weight = 1.0f, subLabel = d(4), popupVariants = listOf(d(4))),            // 4: Feh (5)
+            KeySpec(KeyCode.CHAR, "\u063A", weight = 1.0f, subLabel = d(5), popupVariants = listOf(d(5))),            // 5: Ghain (6)
+            KeySpec(KeyCode.CHAR, "\u0639", weight = 1.0f, subLabel = d(6), popupVariants = listOf(d(6))),            // 6: Ain (7)
+            KeySpec(KeyCode.CHAR, "\u0647", weight = 1.0f, subLabel = d(7), popupVariants = listOf(d(7), "\u0629")),  // 7: Heh (8 / Teh Marbuta)
+            KeySpec(KeyCode.CHAR, "\u062E", weight = 1.0f, subLabel = d(8), popupVariants = listOf(d(8))),            // 8: Khah (9)
+            KeySpec(KeyCode.CHAR, "\u062D", weight = 1.0f, subLabel = d(9), popupVariants = listOf(d(9))),            // 9: Hah (0)
+            KeySpec(KeyCode.CHAR, "\u062C", weight = 1.0f)                                                            // 10: Jeem (no digit)
         )
+        // Row 2 (11 equal keys, weight = 1.0f each, directly under Row 1)
         val r2 = listOf(
-            KeySpec(KeyCode.CHAR, "ط"),
-            KeySpec(KeyCode.CHAR, "ك"),
-            KeySpec(KeyCode.CHAR, "م"),
-            KeySpec(KeyCode.CHAR, "ن"),
-            KeySpec(KeyCode.CHAR, "ت"),
-            KeySpec(KeyCode.CHAR, "ا", popupVariants = listOf("أ", "إ", "آ", "ٱ")),
-            KeySpec(KeyCode.CHAR, "ل", popupVariants = listOf("\u0644\u0627", "\u0644\u0623", "\u0644\u0625", "\u0644\u0622")),
-            KeySpec(KeyCode.CHAR, "ب"),
-            KeySpec(KeyCode.CHAR, "ي", popupVariants = listOf("ى", "ئ")),
-            KeySpec(KeyCode.CHAR, "س"),
-            KeySpec(KeyCode.CHAR, "ش")
+            KeySpec(KeyCode.CHAR, "\u0634", weight = 1.0f),                                                                                    // 0: Sheen
+            KeySpec(KeyCode.CHAR, "\u0633", weight = 1.0f),                                                                                    // 1: Seen
+            KeySpec(KeyCode.CHAR, "\u064A", weight = 1.0f, popupVariants = listOf("\u0649", "\u0626")),                                        // 2: Yeh
+            KeySpec(KeyCode.CHAR, "\u0628", weight = 1.0f),                                                                                    // 3: Beh
+            KeySpec(KeyCode.CHAR, "\u0644", weight = 1.0f, popupVariants = listOf("\u0644\u0627", "\u0644\u0623", "\u0644\u0625", "\u0644\u0622")), // 4: Lam
+            KeySpec(KeyCode.CHAR, "\u0627", weight = 1.0f, popupVariants = listOf("\u0623", "\u0625", "\u0622", "\u0671")),                    // 5: Alef
+            KeySpec(KeyCode.CHAR, "\u062A", weight = 1.0f),                                                                                    // 6: Teh
+            KeySpec(KeyCode.CHAR, "\u0646", weight = 1.0f),                                                                                    // 7: Noon
+            KeySpec(KeyCode.CHAR, "\u0645", weight = 1.0f),                                                                                    // 8: Meem
+            KeySpec(KeyCode.CHAR, "\u0643", weight = 1.0f),                                                                                    // 9: Kaf
+            KeySpec(KeyCode.CHAR, "\u0637", weight = 1.0f)                                                                                     // 10: Tah
         )
+        // Row 3 (10 letters + Backspace, weight = 1.0f each for exact vertical column alignment under Rows 1 & 2)
         val r3 = listOf(
-            KeySpec(KeyCode.CHAR, "ذ"),
-            KeySpec(KeyCode.CHAR, "ء", popupVariants = listOf("ئ", "ؤ", "أ", "إ", "آ")),
-            KeySpec(KeyCode.CHAR, "ؤ"),
-            KeySpec(KeyCode.CHAR, "ر"),
-            KeySpec(KeyCode.CHAR, "ى", popupVariants = listOf("ئ", "ي")),
-            KeySpec(KeyCode.CHAR, "ة"),
-            KeySpec(KeyCode.CHAR, "و", popupVariants = listOf("ؤ")),
-            KeySpec(KeyCode.CHAR, "ز"),
-            KeySpec(KeyCode.CHAR, "ظ"),
-            KeySpec(KeyCode.CHAR, "د", popupVariants = listOf("ذ")),
-            KeySpec(KeyCode.BACKSPACE, "⌫", weight = 1.40f, isFunction = true)
+            KeySpec(KeyCode.CHAR, "\u0630", weight = 1.0f),                                                                                    // 0: Thal
+            KeySpec(KeyCode.CHAR, "\u0621", weight = 1.0f, popupVariants = listOf("\u0626", "\u0624", "\u0623", "\u0625", "\u0622")),          // 1: Hamza
+            KeySpec(KeyCode.CHAR, "\u0624", weight = 1.0f),                                                                                    // 2: Waw with Hamza
+            KeySpec(KeyCode.CHAR, "\u0631", weight = 1.0f),                                                                                    // 3: Reh
+            KeySpec(KeyCode.CHAR, "\u0649", weight = 1.0f, popupVariants = listOf("\u0626", "\u064A")),                                        // 4: Alef Maksura
+            KeySpec(KeyCode.CHAR, "\u0629", weight = 1.0f),                                                                                    // 5: Teh Marbuta
+            KeySpec(KeyCode.CHAR, "\u0648", weight = 1.0f, popupVariants = listOf("\u0624")),                                                  // 6: Waw
+            KeySpec(KeyCode.CHAR, "\u0632", weight = 1.0f),                                                                                    // 7: Zain
+            KeySpec(KeyCode.CHAR, "\u0638", weight = 1.0f),                                                                                    // 8: Zah
+            KeySpec(KeyCode.CHAR, "\u062F", weight = 1.0f, popupVariants = listOf("\u0630")),                                                  // 9: Dal
+            KeySpec(KeyCode.BACKSPACE, "⌫", weight = 1.0f, isFunction = true)                                                                  // 10: Backspace
         )
         val r4 = buildArabicBottomRow(inSymbols = false)
         return listOf(r1, r2, r3, r4)
@@ -381,24 +384,24 @@ class CatKeyboardView @JvmOverloads constructor(
     private fun buildArabicBottomRow(inSymbols: Boolean): List<KeySpec> = listOf(
         KeySpec(
             code = KeyCode.MODE_SYMBOLS,
-            label = if (inSymbols) "أبج" else if (useArabicIndicDigits && !forceAsciiSymbols) "١٢٣" else "123",
+            label = if (inSymbols) "\u0623\u0628\u062C" else if (useArabicIndicDigits && !forceAsciiSymbols) "\u0661\u0662\u0663" else "123",
             weight = 1.35f,
             isFunction = true
         ),
         KeySpec(
             KeyCode.COMMA,
-            label = "،",
-            value = "،",
+            label = "\u060C",
+            value = "\u060C",
             weight = 0.90f,
-            popupVariants = listOf("؛", "؟", "!", ":", "(", ")", ".")
+            popupVariants = listOf("\u061B", "\u061F", "!", ":", "(", ")", ".")
         ),
-        KeySpec(KeyCode.SPACE, "العربية", value = " ", weight = 3.40f),
+        KeySpec(KeyCode.SPACE, "\u0627\u0644\u0639\u0631\u0628\u064A\u0629", value = " ", weight = 3.40f),
         KeySpec(
             KeyCode.CHAR,
             label = ".",
             value = ".",
             weight = 0.90f,
-            popupVariants = listOf("،", "؛", "؟", "!", ":", "(", ")")
+            popupVariants = listOf("\u060C", "\u061B", "\u061F", "!", ":", "(", ")")
         ),
         KeySpec(KeyCode.LANG_TOGGLE, "AR", weight = 1.35f, isFunction = true),
         KeySpec(KeyCode.ACTION, actionLabel, weight = 2.10f, isAction = true)
@@ -676,13 +679,18 @@ class CatKeyboardView @JvmOverloads constructor(
                     subTextPaint.textAlign = Paint.Align.RIGHT
                     subTextPaint.color = colors.pinyinText
                     subTextPaint.alpha = 200
-                    canvas.drawText(spec.subLabel, r.right - dp(3.6f), r.top + dp(if (isCompactLandscape) 9.2f else 10.5f), subTextPaint)
+                    canvas.drawText(
+                        spec.subLabel,
+                        r.right - dp(4.8f),
+                        r.top + dp(if (isCompactLandscape) 10.2f else 11.8f),
+                        subTextPaint
+                    )
                     subTextPaint.textAlign = Paint.Align.CENTER
                     subTextPaint.alpha = 255
                 } else if (spec.popupVariants.isNotEmpty()) {
                     subTextPaint.color = colors.pinyinText
                     subTextPaint.alpha = 200
-                    canvas.drawCircle(r.right - dp(5.0f), r.top + dp(5.2f), dp(2.05f), subTextPaint)
+                    canvas.drawCircle(r.right - dp(5.2f), r.top + dp(5.5f), dp(2.05f), subTextPaint)
                     subTextPaint.alpha = 255
                 }
 
@@ -691,7 +699,7 @@ class CatKeyboardView @JvmOverloads constructor(
 
                 when (spec.code) {
                     KeyCode.SHIFT -> drawShiftIcon(canvas, cx, cy)
-                    KeyCode.BACKSPACE -> drawBackspaceIcon(canvas, cx, cy)
+                    KeyCode.BACKSPACE -> drawBackspaceIcon(canvas, cx, cy, r.width())
                     KeyCode.LANG_TOGGLE -> drawLangToggle(canvas, cx, cy)
                     KeyCode.SPACE -> {
                         if (spec.label.isNotEmpty()) {
@@ -771,7 +779,7 @@ class CatKeyboardView @JvmOverloads constructor(
                         }
                         if (spec.label.isNotEmpty()) {
                             val fm = paint.fontMetrics
-                            val subDigitDy = if (hasCharSubDigit) dp(2.0f) else 0f
+                            val subDigitDy = if (hasCharSubDigit) dp(if (isCompactLandscape) 1.8f else 2.6f) else 0f
                             val baseline = cy - (fm.ascent + fm.descent) * 0.5f + subDigitDy
                             // Optically center full-width CJK punctuation whose glyph sits in the bottom-left quadrant
                             val opticalDx = when (spec.label) {
@@ -852,10 +860,11 @@ class CatKeyboardView @JvmOverloads constructor(
         iconStrokePaint.style = Paint.Style.STROKE
     }
 
-    private fun drawBackspaceIcon(canvas: Canvas, cx: Float, cy: Float) {
+    private fun drawBackspaceIcon(canvas: Canvas, cx: Float, cy: Float, keyWidth: Float) {
         iconStrokePaint.color = colors.fnKeyText
-        val w = dp(11f)
-        val h = dp(7.2f)
+        val scale = (keyWidth / dp(32f)).coerceIn(0.76f, 1.0f)
+        val w = dp(11f) * scale
+        val h = dp(7.2f) * scale
         backspacePath.reset()
         backspacePath.moveTo(cx - w, cy)
         backspacePath.lineTo(cx - w * 0.42f, cy - h)
@@ -864,8 +873,8 @@ class CatKeyboardView @JvmOverloads constructor(
         backspacePath.lineTo(cx - w * 0.42f, cy + h)
         backspacePath.close()
         canvas.drawPath(backspacePath, iconStrokePaint)
-        val xr = dp(3.2f)
-        val xcx = cx + dp(1.8f)
+        val xr = dp(3.2f) * scale
+        val xcx = cx + dp(1.8f) * scale
         canvas.drawLine(xcx - xr, cy - xr, xcx + xr, cy + xr, iconStrokePaint)
         canvas.drawLine(xcx + xr, cy - xr, xcx - xr, cy + xr, iconStrokePaint)
     }
