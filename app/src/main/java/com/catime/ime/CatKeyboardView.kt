@@ -25,6 +25,7 @@ enum class KeyCode {
     BACKSPACE,
     MODE_SYMBOLS,
     NUMERAL_TOGGLE,
+    ARABIC_TASHKEEL_TOGGLE,
     COMMA,
     SPACE,
     LANG_TOGGLE,
@@ -48,7 +49,7 @@ data class KeySpec(
  * 1. PINYIN_9   (Chinese 9-Grid T9: uppercase ABC..WXYZ, left dynamic syllable/punct column)
  * 2. PINYIN_26  (Chinese 26-Key QWERTY: uppercase Q..M display, lowercase pinyin input)
  * 3. ENGLISH_26 (English 26-Key QWERTY: lowercase q..m default, Shift toggles Q..M)
- * 4. ARABIC     (Standard Arabic mobile layout: Shift toggles Hamzah/Tashkeel layer, long-press variants)
+ * 4. ARABIC     (Gboard-style 11/11/10+Backspace Arabic layout with Row 1 digit hints, long-press variants, and Tashkeel layer in Symbols)
  */
 class CatKeyboardView @JvmOverloads constructor(
     context: Context,
@@ -69,7 +70,8 @@ class CatKeyboardView @JvmOverloads constructor(
     private var layoutMode: KeyboardLayoutMode = KeyboardLayoutMode.PINYIN_26
     private var isSymbolsMode: Boolean = false
     private var forceAsciiSymbols: Boolean = false
-    private var useArabicIndicDigits: Boolean = true
+    private var useArabicIndicDigits: Boolean = false
+    private var isArabicTashkeelPage: Boolean = false
     private var isShiftOn: Boolean = false
     private var isCompactLandscape: Boolean = false
     private var actionLabel: String = "Send"
@@ -145,11 +147,12 @@ class CatKeyboardView @JvmOverloads constructor(
     }
 
     fun setLayoutMode(mode: KeyboardLayoutMode) {
-        if (layoutMode != mode || isSymbolsMode) {
+        if (layoutMode != mode || isSymbolsMode || isArabicTashkeelPage) {
             clearLongPressState()
             layoutMode = mode
             isSymbolsMode = false
             forceAsciiSymbols = false
+            isArabicTashkeelPage = false
             if (mode.isChinese || mode.isArabic) {
                 isShiftOn = false
             }
@@ -167,8 +170,17 @@ class CatKeyboardView @JvmOverloads constructor(
     fun isArabic(): Boolean = layoutMode.isArabic
 
     fun toggleArabicIndicDigits() {
+        clearLongPressState()
         useArabicIndicDigits = !useArabicIndicDigits
+        if (layoutMode.isArabic) {
+            rebuildAndRelayout()
+        }
+    }
+
+    fun toggleArabicTashkeelPage() {
         if (isSymbolsMode && layoutMode.isArabic && !forceAsciiSymbols) {
+            clearLongPressState()
+            isArabicTashkeelPage = !isArabicTashkeelPage
             rebuildAndRelayout()
         }
     }
@@ -205,10 +217,12 @@ class CatKeyboardView @JvmOverloads constructor(
 
     fun setSymbolsMode(symbols: Boolean, forceAscii: Boolean = false) {
         val nextForceAscii = if (symbols) forceAscii else false
-        if (isSymbolsMode != symbols || forceAsciiSymbols != nextForceAscii) {
+        val nextTashkeel = if (symbols && !nextForceAscii) isArabicTashkeelPage else false
+        if (isSymbolsMode != symbols || forceAsciiSymbols != nextForceAscii || isArabicTashkeelPage != nextTashkeel) {
             clearLongPressState()
             isSymbolsMode = symbols
             forceAsciiSymbols = nextForceAscii
+            isArabicTashkeelPage = nextTashkeel
             rebuildAndRelayout()
         }
     }
@@ -311,109 +325,66 @@ class CatKeyboardView @JvmOverloads constructor(
     }
 
     /**
-     * Ergonomic standard Arabic mobile layout:
-     * - Base layer: Row 1 (12 keys), Row 2 (11 keys), Row 3 (Shift + 10 letters + Backspace = 12 keys).
-     *   To avoid narrow, cramped keys on 360dp screens, `ذ` is placed on long-press of `د` and directly on the Shift layer.
-     * - Secondary layer (Shift toggle): All Hamzah/Alif/Lam-Alif forms, Tashkeel diacritics (rendered on dotted circle), Tatweel, `ذ`, and Arabic punctuation.
+     * Gboard-style mobile Arabic layout (exact 11 / 11 / 10+Backspace grid):
+     * - Row 1 (11 equal keys, L->R): ج ح خ ه ع غ ف ق ث ص ض  (with top-right quick digit hints 1..0 on first 10 keys)
+     * - Row 2 (11 equal keys, L->R): ط ك م ن ت ا ل ب ي س ش  (aligned cleanly under Row 1)
+     * - Row 3 (10 letters + Backspace, L->R): ذ ء ؤ ر ى ة و ز ظ د + ⌫
+     * - Extra letters, ligatures, and Tashkeel live in long-press popups and the Symbols -> تشكيل page.
      */
     private fun buildArabicRows(): List<List<KeySpec>> {
-        val r1: List<KeySpec>
-        val r2: List<KeySpec>
-        val r3: List<KeySpec>
+        val digitChars = if (useArabicIndicDigits && !forceAsciiSymbols) "١٢٣٤٥٦٧٨٩٠" else "1234567890"
+        fun d(idx: Int): String = digitChars[idx].toString()
 
-        if (!isShiftOn) {
-            r1 = listOf(
-                KeySpec(KeyCode.CHAR, "ض"),
-                KeySpec(KeyCode.CHAR, "ص"),
-                KeySpec(KeyCode.CHAR, "ث"),
-                KeySpec(KeyCode.CHAR, "ق"),
-                KeySpec(KeyCode.CHAR, "ف"),
-                KeySpec(KeyCode.CHAR, "غ"),
-                KeySpec(KeyCode.CHAR, "ع"),
-                KeySpec(KeyCode.CHAR, "ه", popupVariants = listOf("ة")),
-                KeySpec(KeyCode.CHAR, "خ"),
-                KeySpec(KeyCode.CHAR, "ح"),
-                KeySpec(KeyCode.CHAR, "ج"),
-                KeySpec(KeyCode.CHAR, "د", popupVariants = listOf("ذ"))
-            )
-            r2 = listOf(
-                KeySpec(KeyCode.CHAR, "ش"),
-                KeySpec(KeyCode.CHAR, "س"),
-                KeySpec(KeyCode.CHAR, "ي", popupVariants = listOf("ى", "ئ")),
-                KeySpec(KeyCode.CHAR, "ب"),
-                KeySpec(KeyCode.CHAR, "ل", popupVariants = listOf("\u0644\u0627", "\u0644\u0623", "\u0644\u0625", "\u0644\u0622")),
-                KeySpec(KeyCode.CHAR, "ا", popupVariants = listOf("أ", "إ", "آ", "ٱ")),
-                KeySpec(KeyCode.CHAR, "ت"),
-                KeySpec(KeyCode.CHAR, "ن"),
-                KeySpec(KeyCode.CHAR, "م"),
-                KeySpec(KeyCode.CHAR, "ك"),
-                KeySpec(KeyCode.CHAR, "ط")
-            )
-            r3 = listOf(
-                KeySpec(KeyCode.SHIFT, "أً", weight = 1.25f, isFunction = true),
-                KeySpec(KeyCode.CHAR, "ئ"),
-                KeySpec(KeyCode.CHAR, "ء"),
-                KeySpec(KeyCode.CHAR, "ؤ"),
-                KeySpec(KeyCode.CHAR, "ر"),
-                KeySpec(KeyCode.CHAR, label = "\u0644\u0627", value = "\u0644\u0627"),
-                KeySpec(KeyCode.CHAR, "ى"),
-                KeySpec(KeyCode.CHAR, "ة"),
-                KeySpec(KeyCode.CHAR, "و", popupVariants = listOf("ؤ")),
-                KeySpec(KeyCode.CHAR, "ز"),
-                KeySpec(KeyCode.CHAR, "ظ"),
-                KeySpec(KeyCode.BACKSPACE, "⌫", weight = 1.25f, isFunction = true)
-            )
-        } else {
-            // Secondary Arabic layer: Hamzah / Alif forms + Tashkeel diacritics + Tatweel + ذ + Arabic punctuation
-            r1 = listOf(
-                KeySpec(KeyCode.CHAR, "أ"),
-                KeySpec(KeyCode.CHAR, "إ"),
-                KeySpec(KeyCode.CHAR, "آ"),
-                KeySpec(KeyCode.CHAR, "ٱ"),
-                KeySpec(KeyCode.CHAR, "ء"),
-                KeySpec(KeyCode.CHAR, "ؤ"),
-                KeySpec(KeyCode.CHAR, "ئ"),
-                KeySpec(KeyCode.CHAR, "ة"),
-                KeySpec(KeyCode.CHAR, "ى"),
-                KeySpec(KeyCode.CHAR, label = "\u0644\u0623", value = "\u0644\u0623"),
-                KeySpec(KeyCode.CHAR, label = "\u0644\u0625", value = "\u0644\u0625"),
-                KeySpec(KeyCode.CHAR, label = "\u0644\u0622", value = "\u0644\u0622")
-            )
-            r2 = listOf(
-                KeySpec(KeyCode.CHAR, label = "\u25CC\u064E", value = "\u064E"), // Fatha
-                KeySpec(KeyCode.CHAR, label = "\u25CC\u064B", value = "\u064B"), // Fathatan
-                KeySpec(KeyCode.CHAR, label = "\u25CC\u064F", value = "\u064F"), // Damma
-                KeySpec(KeyCode.CHAR, label = "\u25CC\u064C", value = "\u064C"), // Dammatan
-                KeySpec(KeyCode.CHAR, label = "\u25CC\u0650", value = "\u0650"), // Kasra
-                KeySpec(KeyCode.CHAR, label = "\u25CC\u064D", value = "\u064D"), // Kasratan
-                KeySpec(KeyCode.CHAR, label = "\u25CC\u0651", value = "\u0651"), // Shadda
-                KeySpec(KeyCode.CHAR, label = "\u25CC\u0652", value = "\u0652"), // Sukun
-                KeySpec(KeyCode.CHAR, label = "\u0640", value = "\u0640"),       // Tatweel
-                KeySpec(KeyCode.CHAR, "ذ"),
-                KeySpec(KeyCode.CHAR, label = "\u0644\u0627", value = "\u0644\u0627")
-            )
-            r3 = listOf(
-                KeySpec(KeyCode.SHIFT, "أب", weight = 1.25f, isFunction = true, isHighlighted = true),
-                KeySpec(KeyCode.CHAR, "؟"),
-                KeySpec(KeyCode.CHAR, "؛"),
-                KeySpec(KeyCode.CHAR, "،"),
-                KeySpec(KeyCode.CHAR, "«"),
-                KeySpec(KeyCode.CHAR, "»"),
-                KeySpec(KeyCode.CHAR, "٪"),
-                KeySpec(KeyCode.CHAR, "("),
-                KeySpec(KeyCode.CHAR, ")"),
-                KeySpec(KeyCode.CHAR, ":"),
-                KeySpec(KeyCode.CHAR, "!"),
-                KeySpec(KeyCode.BACKSPACE, "⌫", weight = 1.25f, isFunction = true)
-            )
-        }
-
+        val r1 = listOf(
+            KeySpec(KeyCode.CHAR, "ج", subLabel = d(0), popupVariants = listOf(d(0))),
+            KeySpec(KeyCode.CHAR, "ح", subLabel = d(1), popupVariants = listOf(d(1))),
+            KeySpec(KeyCode.CHAR, "خ", subLabel = d(2), popupVariants = listOf(d(2))),
+            KeySpec(KeyCode.CHAR, "ه", subLabel = d(3), popupVariants = listOf(d(3), "ة")),
+            KeySpec(KeyCode.CHAR, "ع", subLabel = d(4), popupVariants = listOf(d(4))),
+            KeySpec(KeyCode.CHAR, "غ", subLabel = d(5), popupVariants = listOf(d(5))),
+            KeySpec(KeyCode.CHAR, "ف", subLabel = d(6), popupVariants = listOf(d(6))),
+            KeySpec(KeyCode.CHAR, "ق", subLabel = d(7), popupVariants = listOf(d(7))),
+            KeySpec(KeyCode.CHAR, "ث", subLabel = d(8), popupVariants = listOf(d(8))),
+            KeySpec(KeyCode.CHAR, "ص", subLabel = d(9), popupVariants = listOf(d(9))),
+            KeySpec(KeyCode.CHAR, "ض")
+        )
+        val r2 = listOf(
+            KeySpec(KeyCode.CHAR, "ط"),
+            KeySpec(KeyCode.CHAR, "ك"),
+            KeySpec(KeyCode.CHAR, "م"),
+            KeySpec(KeyCode.CHAR, "ن"),
+            KeySpec(KeyCode.CHAR, "ت"),
+            KeySpec(KeyCode.CHAR, "ا", popupVariants = listOf("أ", "إ", "آ", "ٱ")),
+            KeySpec(KeyCode.CHAR, "ل", popupVariants = listOf("\u0644\u0627", "\u0644\u0623", "\u0644\u0625", "\u0644\u0622")),
+            KeySpec(KeyCode.CHAR, "ب"),
+            KeySpec(KeyCode.CHAR, "ي", popupVariants = listOf("ى", "ئ")),
+            KeySpec(KeyCode.CHAR, "س"),
+            KeySpec(KeyCode.CHAR, "ش")
+        )
+        val r3 = listOf(
+            KeySpec(KeyCode.CHAR, "ذ"),
+            KeySpec(KeyCode.CHAR, "ء", popupVariants = listOf("ئ", "ؤ", "أ", "إ", "آ")),
+            KeySpec(KeyCode.CHAR, "ؤ"),
+            KeySpec(KeyCode.CHAR, "ر"),
+            KeySpec(KeyCode.CHAR, "ى", popupVariants = listOf("ئ", "ي")),
+            KeySpec(KeyCode.CHAR, "ة"),
+            KeySpec(KeyCode.CHAR, "و", popupVariants = listOf("ؤ")),
+            KeySpec(KeyCode.CHAR, "ز"),
+            KeySpec(KeyCode.CHAR, "ظ"),
+            KeySpec(KeyCode.CHAR, "د", popupVariants = listOf("ذ")),
+            KeySpec(KeyCode.BACKSPACE, "⌫", weight = 1.40f, isFunction = true)
+        )
         val r4 = buildArabicBottomRow(inSymbols = false)
         return listOf(r1, r2, r3, r4)
     }
 
     private fun buildArabicBottomRow(inSymbols: Boolean): List<KeySpec> = listOf(
-        KeySpec(KeyCode.MODE_SYMBOLS, if (inSymbols) "أبج" else "١٢٣", weight = 1.35f, isFunction = true),
+        KeySpec(
+            code = KeyCode.MODE_SYMBOLS,
+            label = if (inSymbols) "أبج" else if (useArabicIndicDigits && !forceAsciiSymbols) "١٢٣" else "123",
+            weight = 1.35f,
+            isFunction = true
+        ),
         KeySpec(
             KeyCode.COMMA,
             label = "،",
@@ -496,20 +467,79 @@ class CatKeyboardView @JvmOverloads constructor(
 
     private fun buildSymbolsRows(): List<List<KeySpec>> {
         if (layoutMode.isArabic && !forceAsciiSymbols) {
+            if (isArabicTashkeelPage) {
+                // Arabic Tashkeel & Extra Forms page inside Symbols
+                val r1 = listOf(
+                    KeySpec(KeyCode.CHAR, "أ"),
+                    KeySpec(KeyCode.CHAR, "إ"),
+                    KeySpec(KeyCode.CHAR, "آ"),
+                    KeySpec(KeyCode.CHAR, "ٱ"),
+                    KeySpec(KeyCode.CHAR, "ء"),
+                    KeySpec(KeyCode.CHAR, "ئ"),
+                    KeySpec(KeyCode.CHAR, "ؤ"),
+                    KeySpec(KeyCode.CHAR, "ة"),
+                    KeySpec(KeyCode.CHAR, "ى"),
+                    KeySpec(KeyCode.CHAR, label = "\u0644\u0627", value = "\u0644\u0627"),
+                    KeySpec(KeyCode.CHAR, label = "\u0644\u0623", value = "\u0644\u0623")
+                )
+                val r2 = listOf(
+                    KeySpec(KeyCode.CHAR, label = "\u25CC\u064E", value = "\u064E"), // Fatha
+                    KeySpec(KeyCode.CHAR, label = "\u25CC\u064B", value = "\u064B"), // Fathatan
+                    KeySpec(KeyCode.CHAR, label = "\u25CC\u064F", value = "\u064F"), // Damma
+                    KeySpec(KeyCode.CHAR, label = "\u25CC\u064C", value = "\u064C"), // Dammatan
+                    KeySpec(KeyCode.CHAR, label = "\u25CC\u0650", value = "\u0650"), // Kasra
+                    KeySpec(KeyCode.CHAR, label = "\u25CC\u064D", value = "\u064D"), // Kasratan
+                    KeySpec(KeyCode.CHAR, label = "\u25CC\u0651", value = "\u0651"), // Shadda
+                    KeySpec(KeyCode.CHAR, label = "\u25CC\u0652", value = "\u0652"), // Sukun
+                    KeySpec(KeyCode.CHAR, label = "\u0640", value = "\u0640"),       // Tatweel
+                    KeySpec(KeyCode.CHAR, label = "\u0644\u0625", value = "\u0644\u0625"),
+                    KeySpec(KeyCode.CHAR, label = "\u0644\u0622", value = "\u0644\u0622")
+                )
+                val r3 = listOf(
+                    KeySpec(
+                        code = KeyCode.ARABIC_TASHKEEL_TOGGLE,
+                        label = if (useArabicIndicDigits) "١٢٣" else "123",
+                        weight = 1.45f,
+                        isFunction = true,
+                        isHighlighted = true
+                    ),
+                    KeySpec(KeyCode.CHAR, "؟"),
+                    KeySpec(KeyCode.CHAR, "؛"),
+                    KeySpec(KeyCode.CHAR, "،"),
+                    KeySpec(KeyCode.CHAR, "«"),
+                    KeySpec(KeyCode.CHAR, "»"),
+                    KeySpec(KeyCode.CHAR, "٪"),
+                    KeySpec(KeyCode.CHAR, "("),
+                    KeySpec(KeyCode.CHAR, ")"),
+                    KeySpec(KeyCode.BACKSPACE, "⌫", weight = 1.45f, isFunction = true)
+                )
+                val r4 = buildArabicBottomRow(inSymbols = true)
+                return listOf(r1, r2, r3, r4)
+            }
+
+            // Default Arabic Symbols page: Western 0-9 by default, with 123 <-> ١٢٣ toggle & تشكيل layer toggle
             val digits = if (useArabicIndicDigits) "١٢٣٤٥٦٧٨٩٠" else "1234567890"
             val r1 = digits.map { KeySpec(KeyCode.CHAR, it.toString()) }
             val r2 = listOf("@", "#", "٪", "$", "&", "*", "-", "+", "(", ")").map { KeySpec(KeyCode.CHAR, it) }
             val r3 = buildList {
                 add(
                     KeySpec(
+                        code = KeyCode.ARABIC_TASHKEEL_TOGGLE,
+                        label = "تشكيل",
+                        weight = 1.45f,
+                        isFunction = true
+                    )
+                )
+                add(
+                    KeySpec(
                         code = KeyCode.NUMERAL_TOGGLE,
                         label = if (useArabicIndicDigits) "123" else "١٢٣",
-                        weight = 1.35f,
+                        weight = 1.20f,
                         isFunction = true
                     )
                 )
                 listOf("؟", "؛", "،", "«", "»", ":", "\"", "!").forEach { add(KeySpec(KeyCode.CHAR, it)) }
-                add(KeySpec(KeyCode.BACKSPACE, "⌫", weight = 1.5f, isFunction = true))
+                add(KeySpec(KeyCode.BACKSPACE, "⌫", weight = 1.35f, isFunction = true))
             }
             val r4 = buildArabicBottomRow(inSymbols = true)
             return listOf(r1, r2, r3, r4)
@@ -558,11 +588,11 @@ class CatKeyboardView @JvmOverloads constructor(
     private fun layoutKeys(w: Int, h: Int) {
         if (w <= 0 || h <= 0 || rows.isEmpty()) return
         val isNineGrid = (!isSymbolsMode && layoutMode == KeyboardLayoutMode.PINYIN_9)
-        val isArabicAlpha = (!isSymbolsMode && layoutMode == KeyboardLayoutMode.ARABIC)
+        val isArabicGrid = (layoutMode == KeyboardLayoutMode.ARABIC && !(isSymbolsMode && forceAsciiSymbols))
         val padX = dp(
             when {
                 isNineGrid -> 7f
-                isArabicAlpha -> 3.5f
+                isArabicGrid -> 4.0f
                 else -> 6f
             }
         )
@@ -571,7 +601,7 @@ class CatKeyboardView @JvmOverloads constructor(
         val hGap = dp(
             when {
                 isNineGrid -> 6.5f
-                isArabicAlpha -> 3.4f
+                isArabicGrid -> 3.8f
                 else -> 5.8f
             }
         )
@@ -586,7 +616,7 @@ class CatKeyboardView @JvmOverloads constructor(
             val totalWeight = row.sumOf { it.spec.weight.toDouble() }.toFloat()
 
             // Indent row 2 (A..L) symmetrically only on 26-key Latin/Pinyin QWERTY
-            val sideExtra = if (!isSymbolsMode && !isNineGrid && !isArabicAlpha && rowIndex == 1) {
+            val sideExtra = if (!isSymbolsMode && !isNineGrid && !isArabicGrid && rowIndex == 1) {
                 (w - padX * 2f) * 0.048f
             } else {
                 0f
@@ -639,11 +669,20 @@ class CatKeyboardView @JvmOverloads constructor(
                     canvas.drawRoundRect(r, corner, corner, keyStrokePaint)
                 }
 
-                // Subtle corner dot hint for keys with long-press variants
-                if (spec.popupVariants.isNotEmpty()) {
+                // Top-right quick digit hint (Row 1 Arabic) or clearly legible long-press dot indicator
+                val hasCharSubDigit = (spec.code == KeyCode.CHAR && spec.subLabel.isNotEmpty())
+                if (hasCharSubDigit) {
+                    subTextPaint.textSize = dp(if (isCompactLandscape) 8.5f else 9.5f)
+                    subTextPaint.textAlign = Paint.Align.RIGHT
                     subTextPaint.color = colors.pinyinText
-                    subTextPaint.alpha = 115
-                    canvas.drawCircle(r.right - dp(4.5f), r.top + dp(5f), dp(1.35f), subTextPaint)
+                    subTextPaint.alpha = 200
+                    canvas.drawText(spec.subLabel, r.right - dp(3.6f), r.top + dp(if (isCompactLandscape) 9.2f else 10.5f), subTextPaint)
+                    subTextPaint.textAlign = Paint.Align.CENTER
+                    subTextPaint.alpha = 255
+                } else if (spec.popupVariants.isNotEmpty()) {
+                    subTextPaint.color = colors.pinyinText
+                    subTextPaint.alpha = 200
+                    canvas.drawCircle(r.right - dp(5.0f), r.top + dp(5.2f), dp(2.05f), subTextPaint)
                     subTextPaint.alpha = 255
                 }
 
@@ -651,18 +690,7 @@ class CatKeyboardView @JvmOverloads constructor(
                 val cy = r.centerY()
 
                 when (spec.code) {
-                    KeyCode.SHIFT -> {
-                        if (layoutMode.isArabic) {
-                            smallTextPaint.textSize = dp(if (isCompactLandscape) 12.5f else 14f)
-                            smallTextPaint.color = if (spec.isHighlighted) colors.firstCandidateText else colors.fnKeyText
-                            smallTextPaint.isFakeBoldText = spec.isHighlighted
-                            val fm = smallTextPaint.fontMetrics
-                            canvas.drawText(spec.label, cx, cy - (fm.ascent + fm.descent) * 0.5f, smallTextPaint)
-                            smallTextPaint.isFakeBoldText = false
-                        } else {
-                            drawShiftIcon(canvas, cx, cy)
-                        }
-                    }
+                    KeyCode.SHIFT -> drawShiftIcon(canvas, cx, cy)
                     KeyCode.BACKSPACE -> drawBackspaceIcon(canvas, cx, cy)
                     KeyCode.LANG_TOGGLE -> drawLangToggle(canvas, cx, cy)
                     KeyCode.SPACE -> {
@@ -676,7 +704,7 @@ class CatKeyboardView @JvmOverloads constructor(
                         }
                     }
                     KeyCode.COMMA -> {
-                        keyTextPaint.textSize = dp(if (spec.label == "،") 20f else 20f)
+                        keyTextPaint.textSize = dp(20f)
                         keyTextPaint.color = colors.keyText
                         val fm = keyTextPaint.fontMetrics
                         val baseOffset = if (spec.label == ",") dp(2.2f) else 0f
@@ -711,19 +739,29 @@ class CatKeyboardView @JvmOverloads constructor(
                         val isSmallFn = (spec.code == KeyCode.ACTION ||
                             spec.code == KeyCode.MODE_SYMBOLS ||
                             spec.code == KeyCode.CLEAR_COMPOSING ||
-                            spec.code == KeyCode.NUMERAL_TOGGLE)
+                            spec.code == KeyCode.NUMERAL_TOGGLE ||
+                            spec.code == KeyCode.ARABIC_TASHKEEL_TOGGLE)
                         val paint = if (isSmallFn) {
                             smallTextPaint.apply {
-                                textSize = dp(if (spec.isAction) 15.5f else 14f)
-                                color = if (spec.isAction) colors.actionKeyText else colors.fnKeyText
+                                textSize = dp(if (spec.isAction) 15.5f else 13.5f)
+                                color = when {
+                                    spec.isAction -> colors.actionKeyText
+                                    spec.isHighlighted -> colors.firstCandidateText
+                                    else -> colors.fnKeyText
+                                }
+                                isFakeBoldText = spec.isHighlighted
+                                val maxW = (r.width() - dp(5f)).coerceAtLeast(dp(16f))
+                                while (measureText(spec.label) > maxW && textSize > dp(9.5f)) {
+                                    textSize -= dp(0.5f)
+                                }
                             }
                         } else {
                             keyTextPaint.apply {
                                 textSize = when {
-                                    layoutMode.isArabic && !isSymbolsMode -> when {
+                                    layoutMode.isArabic && (!isSymbolsMode || isArabicTashkeelPage) -> when {
                                         spec.label.startsWith("\u25CC") -> dp(if (isCompactLandscape) 16.5f else 19f)
                                         spec.label.length >= 2 -> dp(if (isCompactLandscape) 15.5f else 17.5f)
-                                        else -> dp(if (isCompactLandscape) 17.5f else 19.5f)
+                                        else -> dp(if (isCompactLandscape) 18f else 20.5f)
                                     }
                                     layoutMode == KeyboardLayoutMode.PINYIN_26 && !isSymbolsMode -> dp(19.5f)
                                     else -> dp(21f)
@@ -733,7 +771,8 @@ class CatKeyboardView @JvmOverloads constructor(
                         }
                         if (spec.label.isNotEmpty()) {
                             val fm = paint.fontMetrics
-                            val baseline = cy - (fm.ascent + fm.descent) * 0.5f
+                            val subDigitDy = if (hasCharSubDigit) dp(2.0f) else 0f
+                            val baseline = cy - (fm.ascent + fm.descent) * 0.5f + subDigitDy
                             // Optically center full-width CJK punctuation whose glyph sits in the bottom-left quadrant
                             val opticalDx = when (spec.label) {
                                 "，", "。", "、" -> dp(3.8f)
@@ -741,6 +780,9 @@ class CatKeyboardView @JvmOverloads constructor(
                                 else -> 0f
                             }
                             canvas.drawText(spec.label, cx + opticalDx, baseline, paint)
+                        }
+                        if (isSmallFn) {
+                            smallTextPaint.isFakeBoldText = false
                         }
                     }
                 }

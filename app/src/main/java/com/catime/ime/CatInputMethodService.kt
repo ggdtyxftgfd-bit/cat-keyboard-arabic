@@ -336,7 +336,7 @@ class CatInputMethodService : InputMethodService() {
             }
 
             KeyCode.SHIFT -> {
-                if (mode == KeyboardLayoutMode.ENGLISH_26 || mode == KeyboardLayoutMode.ARABIC) {
+                if (mode == KeyboardLayoutMode.ENGLISH_26) {
                     kb.setShift(!kb.isShift())
                 }
             }
@@ -348,6 +348,10 @@ class CatInputMethodService : InputMethodService() {
 
             KeyCode.NUMERAL_TOGGLE -> {
                 kb.toggleArabicIndicDigits()
+            }
+
+            KeyCode.ARABIC_TASHKEEL_TOGGLE -> {
+                kb.toggleArabicTashkeelPage()
             }
 
             KeyCode.LANG_TOGGLE -> {
